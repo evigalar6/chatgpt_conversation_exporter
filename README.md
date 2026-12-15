@@ -2,6 +2,7 @@
   <img src="icons/icon128.png" width="96" height="96" alt="Conversation Exporter icon">
   <h1>ChatGPT Conversation Exporter</h1>
   <p>Export the conversation you are viewing as clean Markdown or plain text.</p>
+  <img src="docs/Orbit.png" width="410" alt="Orbit exporter panel with a pixel astronaut, speaker names, MD and TXT options, and preview and export buttons">
 </div>
 
 ## What it does
