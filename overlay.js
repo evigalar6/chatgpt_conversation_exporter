@@ -4,9 +4,9 @@
   const fallbackBackendPageTurns = 100;
   const pageSizeRejectionStatuses = new Set([400, 413, 422]);
   const previewCharacterLimit = 200000;
-  const existing = document.getElementById(overlayId);
+  const existing = document.getElementById(overlayId)?.shadowRoot?.querySelector(".console");
   if (existing) {
-    existing.style.display = "flex";
+    existing.style.display = "block";
     existing.dispatchEvent(new Event("convo-exporter:open"));
     existing.querySelector("#ce-close")?.focus();
     return;
@@ -21,139 +21,25 @@
     throw new Error("Conversation Exporter pagination helper failed to load.");
   }
 
-  const style = document.createElement("style");
-  style.textContent = `
-    #${overlayId} {
-      position: fixed;
-      top: 16px;
-      right: 16px;
-      width: min(420px, calc(100vw - 32px));
-      max-height: calc(100vh - 32px);
-      overflow-y: auto;
-      z-index: 2147483647;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      padding: 16px;
-      border: 1px solid rgba(144, 180, 230, 0.65);
-      border-radius: 18px;
-      background: #162b4c;
-      color: #ecf6ff;
-      box-shadow: 0 20px 60px rgba(5, 13, 30, 0.45);
-      font: 14px/1.4 Georgia, "Times New Roman", serif;
-      contain: layout style;
-    }
-    #${overlayId} * { box-sizing: border-box; }
-    #${overlayId} h2 { margin: 0; font-size: 20px; }
-    #${overlayId} p, #${overlayId} label { margin: 0; }
-    #${overlayId} fieldset { margin: 0; padding: 0; border: 0; }
-    #${overlayId} legend { margin-bottom: 6px; }
-    #${overlayId} .row { display: flex; gap: 8px; }
-    #${overlayId} .row > * { flex: 1; }
-    #${overlayId} .row.top-row { align-items: start; }
-    #${overlayId} input[type="text"], #${overlayId} textarea, #${overlayId} select {
-      width: 100%;
-      border: 1px solid rgba(150, 190, 235, 0.4);
-      border-radius: 12px;
-      padding: 10px 12px;
-      background: rgba(237, 246, 255, 0.1);
-      color: #f3faff;
-    }
-    #${overlayId} textarea {
-      min-height: 220px;
-      resize: vertical;
-      font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
-    }
-    #${overlayId} button {
-      border: 0;
-      border-radius: 999px;
-      padding: 11px 14px;
-      background: linear-gradient(135deg, #4d8cf1 0%, #79bcff 100%);
-      color: white;
-      cursor: pointer;
-      font: 600 13px/1 Georgia, "Times New Roman", serif;
-    }
-    #${overlayId} button:disabled { opacity: 0.6; cursor: wait; }
-    #${overlayId} button:focus-visible,
-    #${overlayId} input:focus-visible,
-    #${overlayId} textarea:focus-visible {
-      outline: 3px solid rgba(121, 188, 255, 0.75);
-      outline-offset: 2px;
-    }
-    #${overlayId} button.secondary {
-      background: rgba(234, 244, 255, 0.14);
-      border: 1px solid rgba(180, 208, 242, 0.35);
-      flex: 0 0 auto;
-      padding: 9px 16px;
-      min-width: 88px;
-      max-width: 96px;
-      align-self: start;
-    }
-    #${overlayId} .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-    #${overlayId} .stack { display: flex; flex-direction: column; gap: 8px; }
-    #${overlayId} .toggle-group {
-      display: inline-grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 4px;
-      padding: 4px;
-      border: 1px solid rgba(150, 190, 235, 0.4);
-      border-radius: 999px;
-      background: rgba(237, 246, 255, 0.1);
-    }
-    #${overlayId} .toggle-group input {
-      position: absolute;
-      opacity: 0;
-      pointer-events: none;
-    }
-    #${overlayId} .toggle-group label {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 72px;
-      padding: 8px 16px;
-      border-radius: 999px;
-      cursor: pointer;
-      color: #dcecff;
-      transition: background 120ms ease, color 120ms ease, box-shadow 120ms ease;
-    }
-    #${overlayId} .toggle-group input:checked + label {
-      background: linear-gradient(135deg, #4d8cf1 0%, #79bcff 100%);
-      color: #ffffff;
-      box-shadow: 0 10px 20px rgba(58, 123, 214, 0.28);
-    }
-    #${overlayId} .toggle-group input:focus-visible + label {
-      outline: 3px solid rgba(121, 188, 255, 0.75);
-      outline-offset: 2px;
-    }
-    #${overlayId} .status { min-height: 18px; color: #cfe6ff; }
-    #${overlayId} .muted { color: #b8d1eb; font-size: 12px; }
-    #${overlayId} .debug {
-      min-height: 34px;
-      padding: 8px 10px;
-      border-radius: 12px;
-      background: rgba(237, 246, 255, 0.08);
-      border: 1px solid rgba(150, 190, 235, 0.2);
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-    #${overlayId} .diagnostics summary { cursor: pointer; color: #b8d1eb; }
-    #${overlayId} .diagnostics[open] summary { margin-bottom: 6px; }
-  `;
-  document.documentElement.appendChild(style);
-
+  const host = document.createElement("div");
+  host.id = overlayId;
+  const shadow = host.attachShadow({ mode: "open" });
   const root = document.createElement("section");
-  root.id = overlayId;
+  root.className = "console";
+  root.tabIndex = -1;
+  root.style.cssText = `
+    position:fixed; top:10px; right:10px; z-index:2147483647;
+    width:min(410px, calc(100vw - 20px)); max-height:calc(100vh - 20px);
+    overflow:auto; overscroll-behavior:contain; box-shadow:0 12px 40px #10082166;
+  `;
   root.setAttribute("role", "dialog");
   root.setAttribute("aria-modal", "false");
   root.setAttribute("aria-labelledby", "ce-title");
   root.innerHTML = `
-    <div class="row top-row">
-      <div>
-        <h2 id="ce-title">Conversation Exporter</h2>
-        <p class="muted">Export this ChatGPT conversation without copy-paste.</p>
-      </div>
-      <button id="ce-close" class="secondary" type="button">Close</button>
-    </div>
+    <header>
+      <h1 id="ce-title">Conversation Exporter</h1>
+      <button id="ce-close" aria-label="Close" type="button">×</button>
+    </header>
     <div class="row">
       <label>
         Assistant name
@@ -164,24 +50,20 @@
         <input id="ce-user" type="text" placeholder="User">
       </label>
     </div>
-    <div class="row">
-      <fieldset>
-        <legend>Format</legend>
-        <div class="toggle-group">
-          <input id="ce-format-md" type="radio" name="ce-format" value="md" checked>
-          <label for="ce-format-md">MD</label>
-          <input id="ce-format-txt" type="radio" name="ce-format" value="txt">
-          <label for="ce-format-txt">TXT</label>
-        </div>
-      </fieldset>
-      <div class="stack" style="justify-content:end">
-        <button id="ce-preview" type="button">Preview Current Chat</button>
-        <button id="ce-export" type="button">Export Current Chat</button>
-      </div>
+    <fieldset class="format">
+      <legend>Format</legend>
+      <input id="ce-format-md" type="radio" name="ce-format" value="md" checked>
+      <label for="ce-format-md">MD</label>
+      <input id="ce-format-txt" type="radio" name="ce-format" value="txt">
+      <label for="ce-format-txt">TXT</label>
+    </fieldset>
+    <div class="row actions">
+      <button id="ce-preview" type="button"><b aria-hidden="true">B</b>Preview</button>
+      <button class="primary" id="ce-export" type="button"><b aria-hidden="true">A</b>Export</button>
     </div>
     <label>
       Preview
-      <textarea id="ce-preview-output" aria-label="Export preview" readonly></textarea>
+      <textarea id="ce-preview-output" placeholder="Press Preview to load this chat…" aria-label="Export preview" readonly></textarea>
     </label>
     <div id="ce-status" class="status" aria-live="polite"></div>
     <details class="diagnostics">
@@ -189,14 +71,17 @@
       <div id="ce-debug" class="muted debug">Waiting for preview.</div>
     </details>
   `;
-  document.documentElement.appendChild(root);
+  globalThis.__conversationExporterUI.decorate(root);
+  shadow.append(root);
+  document.documentElement.append(host);
+  root.querySelector("#ce-close").focus();
 
   const assistantInput = root.querySelector("#ce-assistant");
   const userInput = root.querySelector("#ce-user");
   const previewOutput = root.querySelector("#ce-preview-output");
   const statusOutput = root.querySelector("#ce-status");
   const debugOutput = root.querySelector("#ce-debug");
-  const actionButtons = [root.querySelector("#ce-preview"), root.querySelector("#ce-export")];
+  const controls = root.querySelectorAll("input, #ce-preview, #ce-export");
   let activeConversationId = getConversationId();
   let activeOperationId = 0;
   let activeController = null;
@@ -207,12 +92,12 @@
     activeOperationId += 1;
     activeController?.abort();
     activeController = null;
-    actionButtons.forEach((button) => { button.disabled = false; });
+    controls.forEach((control) => { control.disabled = false; });
   }
 
   function setStatus(message, isError = false) {
     statusOutput.textContent = message;
-    statusOutput.style.color = isError ? "#ffb5b5" : "#cfe6ff";
+    statusOutput.dataset.error = String(isError);
   }
 
   function getSelectedFormat() {
@@ -247,14 +132,16 @@
       signal: activeController.signal
     };
     setStatus(statusMessage);
-    actionButtons.forEach((button) => { button.disabled = true; });
+    // Disabled buttons lose focus. Keep Escape working while data loads.
+    root.focus({ preventScroll: true });
+    controls.forEach((control) => { control.disabled = true; });
     return operation;
   }
 
   function finishOperation(operation) {
     if (isOperationCurrent(operation)) {
       activeController = null;
-      actionButtons.forEach((button) => { button.disabled = false; });
+      controls.forEach((control) => { control.disabled = false; });
     }
   }
 
@@ -994,40 +881,8 @@
 
   installNavigationTracking();
 
-  root.querySelector("#ce-preview").addEventListener("click", async () => {
-    const operation = startOperation("Loading preview...");
-    try {
-      const { formattedText, source, debug } = await buildFromCurrentChat(operation);
-      if (!isOperationCurrent(operation)) {
-        return;
-      }
-      const previewNote = updatePreview(formattedText);
-      setDebugInfo([
-        `Debug source: ${debug.source}`,
-        `Turns exported: ${debug.turnsCount}`,
-        `Mapping nodes: ${debug.mappingCount}`,
-        `Messages array length: ${debug.messageCount}`,
-        `Pagination pages: ${debug.paginationPages}`,
-        `Current node: ${debug.currentNode}`,
-        `Candidates: ${debug.sourceCandidates
-          .map((candidate) => `${candidate.source}=${candidate.turnsCount}`)
-          .join(" | ")}`,
-        `Fallbacks: ${debug.sourceErrors.length ? debug.sourceErrors.join(" | ") : "none"}`
-      ]);
-      setStatus(`Preview updated from ${source}.${previewNote}`);
-    } catch (error) {
-      if (!isOperationCurrent(operation)) {
-        return;
-      }
-      setDebugInfo([`Debug error: ${error.message || "Unknown error"}`]);
-      setStatus(error.message || "Failed to preview the current chat.", true);
-    } finally {
-      finishOperation(operation);
-    }
-  });
-
-  root.querySelector("#ce-export").addEventListener("click", async () => {
-    const operation = startOperation("Exporting current chat...");
+  async function runExport(download) {
+    const operation = startOperation(download ? "Exporting current chat..." : "Loading preview...");
     try {
       const { formattedText, parsedJson, source, debug } = await buildFromCurrentChat(operation);
       if (!isOperationCurrent(operation)) {
@@ -1046,16 +901,21 @@
           .join(" | ")}`,
         `Fallbacks: ${debug.sourceErrors.length ? debug.sourceErrors.join(" | ") : "none"}`
       ]);
-      downloadText(formattedText, parsedJson?.title || getConversationTitle());
-      setStatus(`Export started from ${source}.${previewNote}`);
+      if (download) {
+        downloadText(formattedText, parsedJson?.title || getConversationTitle());
+      }
+      setStatus(`${download ? "Export started" : "Preview updated"} from ${source}.${previewNote}`);
     } catch (error) {
       if (!isOperationCurrent(operation)) {
         return;
       }
       setDebugInfo([`Debug error: ${error.message || "Unknown error"}`]);
-      setStatus(error.message || "Failed to export the current chat.", true);
+      setStatus(error.message || "Could not load this chat.", true);
     } finally {
       finishOperation(operation);
     }
-  });
+  }
+
+  root.querySelector("#ce-preview").addEventListener("click", () => runExport(false));
+  root.querySelector("#ce-export").addEventListener("click", () => runExport(true));
 })();

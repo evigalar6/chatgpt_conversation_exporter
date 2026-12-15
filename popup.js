@@ -1,9 +1,10 @@
+globalThis.__conversationExporterUI.decorate(document.querySelector("main"));
 const openOverlayButton = document.getElementById("openOverlayButton");
 const statusOutput = document.getElementById("status");
 
 function setStatus(message, isError = false) {
   statusOutput.textContent = message;
-  statusOutput.style.color = isError ? "#8b1e1e" : "#48607d";
+  statusOutput.dataset.error = String(isError);
 }
 
 async function getActiveTab() {
@@ -48,7 +49,7 @@ async function openOverlay() {
     await chrome.scripting.executeScript({
       target: { tabId: activeTab.id },
       world: "MAIN",
-      files: ["parser.js", "api.js", "overlay.js"]
+      files: ["parser.js", "api.js", "console-ui.js", "overlay.js"]
     });
 
     setStatus("Exporter opened on the current page.");
