@@ -7,19 +7,20 @@
     <link rel="stylesheet" href="popup.css">
   </head>
   <body>
-    <main class="app">
-      <header class="hero">
+    <main class="console">
+      <header>
         <h1>Conversation Exporter</h1>
-        <p>Open the exporter inside the current ChatGPT conversation.</p>
       </header>
 
+      <p>Preview and save the current chat as Markdown or plain text.</p>
       <section class="actions">
-        <button id="openOverlayButton" type="button">Open Exporter On Current Page</button>
+        <button class="primary" id="openOverlayButton" type="button">Open exporter</button>
       </section>
 
       <p id="status" class="status" aria-live="polite"></p>
     </main>
 
+    <script src="console-ui.js"></script>
     <script src="popup.js"></script>
   </body>
   </html>

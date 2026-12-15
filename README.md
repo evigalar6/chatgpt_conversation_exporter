@@ -41,15 +41,15 @@ The same unpacked-extension flow also works in Chromium-based Microsoft Edge at 
 ## Use
 
 1. Sign in to [ChatGPT](https://chatgpt.com/) and open a saved conversation. Its address should contain `/c/` followed by the conversation ID.
-2. Select the extension icon, then **Open Exporter On Current Page**.
+2. Select the extension icon, then **Open exporter**.
 3. In the panel that appears:
    - optionally change the assistant and user names;
    - choose **MD** or **TXT**;
-   - select **Preview Current Chat** to inspect the result;
-   - select **Export Current Chat** to download it.
+   - select **Preview** to inspect the result;
+   - select **Export** to download it.
 4. Close the panel with **Close** or the <kbd>Esc</kbd> key.
 
-For long conversations, the preview shows at most 200,000 characters and clearly marks a shortened preview. **Export Current Chat** always downloads the complete text. Closing the panel cancels an in-progress load and clears the preview from memory.
+For long conversations, the preview shows at most 200,000 characters and clearly marks a shortened preview. **Export** always downloads the complete text. Closing the panel cancels an in-progress load and clears the preview from memory.
 
 ### Markdown output
 
@@ -133,6 +133,7 @@ Key files:
 
 - `manifest.json` — Manifest V3 metadata and permissions
 - `popup.html`, `popup.css`, `popup.js` — extension popup
+- `console-ui.js` — shared handheld theme and local canvas pixel art
 - `overlay.js` — in-page exporter and ChatGPT extraction fallbacks
 - `api.js` — authenticated conversation pagination and page merging
 - `parser.js` — conversation-shape parsing and output formatting
