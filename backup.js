@@ -3,7 +3,7 @@
   async function inventory(project, request) {
     if (!valid(project)) throw Error("Invalid project ID.");
     const chats = new Map(), cursors = new Set();
-    let cursor = "";
+    let cursor = "", expected = 0;
     for (let page = 0; page < 500; page++) {
       if (cursors.has(cursor)) throw Error("Project pagination stalled.");
       cursors.add(cursor);
@@ -16,10 +16,11 @@
         if (!valid(chat.id) || (chat.gizmo_id && chat.gizmo_id !== project)) throw Error("Project membership mismatch.");
         chats.set(chat.id, {id:chat.id, updated:chat.update_time || null});
       }
-      cursor = response.next_cursor ?? response.cursor;
+      if (Number.isSafeInteger(response.total)) expected = Math.max(expected, response.total);
+      cursor = response.next_cursor !== undefined ? response.next_cursor : response.cursor;
       if (cursor && typeof cursor !== "string") throw Error("Invalid project cursor.");
       if (!cursor) {
-        if (response.has_more || response.total > chats.size ||
+        if (response.has_more || expected > chats.size ||
             (response.has_more !== false && response.total !== chats.size && response.next_cursor !== null && response.cursor !== null)) {
           throw Error("Could not confirm the last project page.");
         }
@@ -50,24 +51,39 @@
     return Array.from(new Uint8Array(result), n => n.toString(16).padStart(2,"0")).join("");
   }
 
-  async function reusable(folder, chat, settings) {
+  async function verifySnapshot(folder, entry, format, check) {
+    if (!valid(entry.snapshot) || !Array.isArray(entry.files) ||
+        !entry.files.some(file => file?.path === "conversation." + format)) return false;
+    const snapshot = await folder.getDirectoryHandle(entry.snapshot);
+    const seen = new Set();
+    for (const {path, hash} of entry.files) {
+      check();
+      if (typeof path !== "string" || seen.has(path)) return false;
+      seen.add(path);
+      let dir = snapshot;
+      const parts = path.split("/");
+      if (parts.some(part => !part || part === "." || part === "..")) return false;
+      const name = parts.pop();
+      for (const part of parts) dir = await dir.getDirectoryHandle(part);
+      const file = await (await dir.getFileHandle(name)).getFile();
+      if (await digest(await file.arrayBuffer()) !== hash) return false;
+    }
+    check();
+    return true;
+  }
+
+  async function reusable(folder, chat, settings, format, check) {
     if (!chat.updated) return null;
     try {
       const file = await (await folder.getFileHandle("latest.json")).getFile();
       const previous = JSON.parse(await file.text());
       if (previous.updated !== chat.updated || previous.settings !== settings ||
-          previous.id !== chat.id || !valid(previous.snapshot) || !previous.files?.length) return null;
-      const snapshot = await folder.getDirectoryHandle(previous.snapshot);
-      for (const {path, hash} of previous.files) {
-        let dir = snapshot;
-        const parts = path.split("/");
-        const name = parts.pop();
-        for (const part of parts) dir = await dir.getDirectoryHandle(part);
-        const entry = await (await dir.getFileHandle(name)).getFile();
-        if (await digest(await entry.arrayBuffer()) !== hash) return null;
-      }
+          previous.id !== chat.id || !await verifySnapshot(folder, previous, format, check)) return null;
       return previous;
-    } catch { return null; }
+    } catch {
+      check();
+      return null;
+    }
   }
 
   const attachmentWarning = "Saved with unavailable attachments";
@@ -114,7 +130,7 @@
   }
 
   // Replay only fixed metadata paths. Repeating any prefix is safe after a failed close.
-  async function publish(folder, {results, format, updates}, check) {
+  async function publish(folder, {results, format, updates}, check, replay = false) {
     if (!["md","txt","html"].includes(format) || !Array.isArray(results) ||
         !Array.isArray(updates) || !results.every(row => valid(row?.id) &&
           (row.status === "failed" ? !row.path : typeof row.path === "string" &&
@@ -123,10 +139,26 @@
       throw Error("Invalid backup journal. Check orbit-sync.json.");
     }
     const saved = new Map(results.filter(row => row.status === "saved").map(row => [row.id,row.path]));
+    if (saved.size !== updates.length) throw Error("Incomplete backup journal.");
     for (const entry of updates) {
       if (!valid(entry?.id) || !valid(entry.snapshot) ||
           saved.get(entry.id) !== "chat-" + entry.id + "/" + entry.snapshot) {
         throw Error("Invalid snapshot in orbit-sync.json.");
+      }
+      saved.delete(entry.id);
+    }
+    // A user may edit or remove a pending file between runs. Keep the old
+    // journal until a fresh collection succeeds, without promoting that file.
+    if (replay) {
+      for (const entry of updates) {
+        check();
+        try {
+          const dir = await folder.getDirectoryHandle("chat-" + entry.id);
+          if (!await verifySnapshot(dir, entry, format, check)) return false;
+        } catch (error) {
+          if (error.name === "NotFoundError") return false;
+          throw error;
+        }
       }
     }
     for (const entry of updates) {
@@ -140,6 +172,7 @@
       return write(folder,path,data);
     });
     await saveJournal(folder, {state:"idle"});
+    return true;
   }
 
   async function run(args) {
@@ -147,7 +180,9 @@
     const sync = async () => {
       args.check();
       const record = await readJournal(args.folder);
-      if (record?.state === "ready") await publish(args.folder, record, args.check);
+      if (record?.state === "ready" && !await publish(args.folder, record, args.check, true)) {
+        return collect(args);
+      }
       args.check();
       await saveJournal(args.folder, {state:"collecting"});
       return collect(args);
@@ -170,7 +205,7 @@
       progress(index + 1, chats.length);
       const base = "chat-" + chat.id;
       const dir = folder && await folder.getDirectoryHandle(base, {create:true});
-      const previous = dir && await reusable(dir, chat, settings);
+      const previous = dir && await reusable(dir, chat, settings, options.format, check);
       if (previous) {
         results.push({id:chat.id, status:"unchanged", path:base + "/" + previous.snapshot, title:previous.title});
         continue;
