@@ -80,7 +80,88 @@
     return parts.join(" · ");
   }
 
-  async function run({chats, folder, zip, options, exportChat, check, progress}) {
+  async function writeIndexes(results, format, put) {
+    const index = results.map(row => {
+      const title = String(row.title || row.id).replace(/[\r\n\[\]<>\\]/g," ");
+      const link = row.path ? `[${title}](${row.path}/conversation.${format})` : title;
+      const detail = row.unavailable ? ` · ${row.unavailable} unavailable · [details](${row.path}/manifest.json)` : "";
+      return `- ${link} · ${row.status === "partial" ? attachmentWarning : row.status}${detail}`;
+    });
+    await put("index.md", "# Orbit archive\n\n" + index.join("\n"));
+    await put("manifest.json", JSON.stringify({schema:1,results}, null, 2));
+  }
+
+  const journal = "orbit-sync.json";
+  const saveJournal = (folder, state) => write(folder, journal, JSON.stringify({schema:1, ...state}));
+
+  async function readJournal(folder) {
+    let handle;
+    try {
+      handle = await folder.getFileHandle(journal);
+    } catch (error) {
+      if (error.name === "NotFoundError") return null;
+      throw error;
+    }
+    const text = await (await handle.getFile()).text();
+    // A crash before the very first close can leave an empty file.
+    if (!text) return null;
+    let record;
+    try { record = JSON.parse(text); } catch {}
+    if (record?.schema !== 1 || !["idle","collecting","ready"].includes(record.state)) {
+      throw Error("Unreadable orbit-sync.json. Check the backup folder before retrying.");
+    }
+    return record;
+  }
+
+  // Replay only fixed metadata paths. Repeating any prefix is safe after a failed close.
+  async function publish(folder, {results, format, updates}, check) {
+    if (!["md","txt","html"].includes(format) || !Array.isArray(results) ||
+        !Array.isArray(updates) || !results.every(row => valid(row?.id) &&
+          (row.status === "failed" ? !row.path : typeof row.path === "string" &&
+            row.path.startsWith("chat-" + row.id + "/") && valid(row.path.split("/")[1]) &&
+            row.path.split("/").length === 2))) {
+      throw Error("Invalid backup journal. Check orbit-sync.json.");
+    }
+    const saved = new Map(results.filter(row => row.status === "saved").map(row => [row.id,row.path]));
+    for (const entry of updates) {
+      if (!valid(entry?.id) || !valid(entry.snapshot) ||
+          saved.get(entry.id) !== "chat-" + entry.id + "/" + entry.snapshot) {
+        throw Error("Invalid snapshot in orbit-sync.json.");
+      }
+    }
+    for (const entry of updates) {
+      check();
+      const dir = await folder.getDirectoryHandle("chat-" + entry.id);
+      await dir.getDirectoryHandle(entry.snapshot);
+      await write(dir, "latest.json", JSON.stringify(entry));
+    }
+    await writeIndexes(results, format, (path,data) => {
+      check();
+      return write(folder,path,data);
+    });
+    await saveJournal(folder, {state:"idle"});
+  }
+
+  async function run(args) {
+    if (!args.folder) return collect(args);
+    const sync = async () => {
+      args.check();
+      const record = await readJournal(args.folder);
+      if (record?.state === "ready") await publish(args.folder, record, args.check);
+      args.check();
+      await saveJournal(args.folder, {state:"collecting"});
+      return collect(args);
+    };
+    // Serialize same-origin tabs so a second sync cannot overwrite a pending journal.
+    if (!globalThis.navigator?.locks) return sync();
+    return navigator.locks.request("orbit-sync-" + args.folder.name, {ifAvailable:true}, lock => {
+      if (!lock) throw Error("Another sync is in progress. Try again when it finishes.");
+      return sync();
+    });
+  }
+
+  async function collect({chats, folder, zip, options, exportChat, check, progress}) {
+    const updates = [];
     const settings = JSON.stringify({schema:1, ...options});
     const results = [];
     for (const [index, chat] of chats.entries()) {
@@ -114,22 +195,20 @@
       check();
       const {title, unavailable} = manifest;
       if (dir && !unavailable) {
-        await write(dir, "latest.json", JSON.stringify({...chat, snapshot, settings, title, files}));
+        updates.push({...chat, snapshot, settings, title, files});
       }
       const issues = (manifest.attachments || []).filter(item => !item.path);
       results.push({id:chat.id, title, unavailable, issues, status:unavailable ? "partial" : "saved",
         path:dir ? base + "/" + snapshot : base});
     }
     check();
-    const put = folder ? (path,data) => write(folder,path,data) : zip.put;
-    const index = results.map(row => {
-      const title = String(row.title || row.id).replace(/[\r\n\[\]<>\\]/g," ");
-      const link = row.path ? `[${title}](${row.path}/conversation.${options.format})` : title;
-      const detail = row.unavailable ? ` · ${row.unavailable} unavailable · [details](${row.path}/manifest.json)` : "";
-      return `- ${link} · ${row.status === "partial" ? attachmentWarning : row.status}${detail}`;
-    });
-    await put("index.md", "# Orbit archive\n\n" + index.join("\n"));
-    await put("manifest.json", JSON.stringify({schema:1,results}, null, 2));
+    if (folder) {
+      const record = {state:"ready", format:options.format, results, updates};
+      await saveJournal(folder, record);
+      await publish(folder, record, check);
+    } else {
+      await writeIndexes(results, options.format, zip.put);
+    }
     return results;
   }
 
