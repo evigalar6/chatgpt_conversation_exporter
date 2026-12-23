@@ -87,6 +87,7 @@ function getRole(candidate) {
     candidate?.role ??
     candidate?.author?.role ??
     candidate?.message?.author?.role ??
+    candidate?.message?.role ??
     candidate?.speaker ??
     candidate?.type ??
     "";
@@ -99,32 +100,22 @@ function getRole(candidate) {
 }
 
 function isHiddenMessage(candidate) {
-  const metadata = candidate?.metadata ?? candidate?.message?.metadata;
-
-  return Boolean(
+  return [candidate?.metadata, candidate?.message?.metadata].some(metadata =>
     metadata?.is_visually_hidden_from_conversation ||
-      metadata?.is_user_system_message ||
-      metadata?.is_contextual_answers_system_message
+    metadata?.is_user_system_message ||
+    metadata?.is_contextual_answers_system_message
   );
 }
 
 function getMessageText(candidate) {
-  const sources = [
-    candidate?.text,
-    candidate?.content,
-    candidate?.message?.content,
-    candidate?.message,
-    candidate?.parts,
-    candidate?.body
-  ];
-
-  const text = sources
-    .flatMap(extractTextParts)
-    .map(normalizeText)
-    .filter(Boolean)
-    .join("\n");
-
-  return normalizeText(text);
+  // Wrappers often mirror the same text under multiple keys. Preserve repeated
+  // parts within one payload, but never join alternative representations.
+  for (const source of [candidate?.message?.content, candidate?.content, candidate?.text,
+    candidate?.message, candidate?.parts, candidate?.body]) {
+    const text = extractTextParts(source).map(normalizeText).filter(Boolean).join("\n");
+    if (text) return text;
+  }
+  return "";
 }
 
 function getModelSlug(candidate) {
@@ -243,6 +234,7 @@ function getCandidateMessageArrays(input) {
   }
 
   const mappingPath = getConversationPathFromMapping(input);
+  if (mappingPath.length && !mappingPath[0]?.parent) return [mappingPath];
   if (mappingPath.length) {
     candidates.push(mappingPath);
   }
@@ -419,8 +411,9 @@ function parseConversationJson(
 function sanitizeFilenamePart(value, fallback) {
   const safeValue = String(value || "")
     .replace(/[\\/:*?"<>|]+/g, " ")
+    .replace(/[\x00-\x1f\x7f]/g, " ")
     .replace(/\s+/g, " ")
-    .trim();
+    .trim().replace(/[. ]+$/, "");
 
   return safeValue || fallback;
 }
