@@ -345,7 +345,10 @@ function formatTurn(turn, assistantName, userName, isPlainText) {
     ? `${assistantName}${assistantDetails.length ? ` (${assistantDetails.join(", ")})` : ""}`
     : userName;
   const heading = isPlainText ? `${speaker}:` : `**${speaker}:**`;
-  return `${heading}\n${turn.text}`;
+  const text = turn.role === "assistant" && globalThis.__orbitRich
+    ? globalThis.__orbitRich.render(turn.text, isPlainText ? "txt" : "md")
+    : turn.text;
+  return `${heading}\n${text}`;
 }
 
 function formatTurns(turns, assistantName = "Assistant", userName = "User", format = "md") {

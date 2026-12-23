@@ -5,18 +5,39 @@
   <img src="docs/Orbit.png" width="410" alt="Orbit exporter panel with a pixel astronaut, speaker names, MD and TXT options, and preview and export buttons">
 </div>
 
-## Orbit Archives · v1.3.3
+## Orbit Archives · v1.4.0
 
 [Download ZIP from main](https://github.com/evigalar6/chatgpt_conversation_exporter/archive/refs/heads/main.zip) · [Install](#install) · [Update](#update) · [Roadmap](ROADMAP.md)
 
-Choose **MD**, **TXT** or **HTML**. Preview shows the current conversation as text. HTML opens offline with local images and displays Markdown syntax as plain text.
+Choose **HTML** for the richest offline view of [GenUI widgets](#genui-in-exported-conversations). Choose **MD** for editable Markdown or **TXT** for plain text. The panel preview shows text. Open the saved HTML in a browser to see the layout and charts.
 
 - **With attachments** puts the conversation, a manifest and the available assistant files in a ZIP. Enable **Include user attachments** to add your uploads. When uploads are disabled, a file ID found in a user message stays excluded even if the assistant or an image tool repeats it. This filter does not redact message text or detect copies with new IDs.
 - **Embed local images** shows images inline in HTML and Markdown. **Group by type** separates images from other files under each speaker. Extract the whole ZIP before opening the conversation.
 - **All project chats** (beta) exports chats one at a time from a project conversation. Open `index.md` to find a chat or inspect its report. Files attached only to the project are outside the export.
 - **Incremental folder backup** (beta) writes snapshots to a dedicated folder. Choose the same folder and settings next time. Orbit verifies timestamps and file hashes before reusing a snapshot. It keeps previous snapshots and updates the indexes. A snapshot with unavailable attachments leaves the last complete snapshot in place so the next sync retries.
 
-After upgrading from 1.3.2, the first Sync with attachments rebuilds snapshots once to apply the upload filter. Existing snapshots stay on disk. Review earlier exports before sharing them.
+On the first Sync after upgrading from 1.3.x, Orbit rebuilds snapshots once to apply the new renderer. Existing snapshots stay on disk. If you used 1.3.2 or earlier, check older exports for repeated user uploads before sharing them.
+
+### GenUI in exported conversations
+
+Orbit makes a best-effort reconstruction from the assistant's saved message. It works for single chats, project ZIPs and folder backups. There is no extra switch. The result is a static view of the initial values in the message. A selection, edit or slider change made later in ChatGPT may be absent.
+
+| Content | Offline HTML | Markdown and TXT |
+| --- | --- | --- |
+| Cards, grids, lists, badges and carousels | Styled blocks in reading order | Labels and values in reading order |
+| Tables and charts | Tables plus SVG for supported line, grouped bar and pie charts | Data tables with headers and values |
+| Forms, buttons and popovers | Read-only fields, selected options, button labels and expanded details | Labels, available selections and initial values |
+| Maps and image searches | Place names, addresses and image query descriptions | Available names, addresses and descriptions |
+| SVG and embedded apps | A limited set of drawing shapes, gradients, text and layout hints | Readable labels where possible, otherwise source |
+| Unknown widgets and complex expressions | A source notice with expandable code for parsed blocks | Original source where conversion fails, fenced in Markdown when recognized |
+
+In HTML, expand **Widget source** under a group to inspect the saved markup, including unsupported expressions and alternate branches. Collapsed code is still part of the file and may contain private information. Review it before sharing. MD and TXT are reading copies and can omit styling, handlers and unselected branches. Use HTML when retaining the widget source matters.
+
+Orbit recognizes block-level widgets in assistant messages and leaves fenced code examples and user messages out of widget reconstruction. It can resolve simple state declarations, arithmetic, conditions and bounded loops over local data. It never runs chat scripts or event handlers. Malformed, oversized or unfamiliar markup may remain visible as text. If ChatGPT only supplies visible page text, there may be no widget markup to recover.
+
+The HTML reader formats common Markdown headings, emphasis, lists, quotes, tables, code and HTTP(S) links. Raw HTML is escaped. LaTeX and Mermaid remain readable source. Image searches do not contain the original image bytes. Orbit makes no image searches, map requests or live data lookups. External Markdown images become links. To include actual conversation files, turn on **With attachments**, enable **Embed local images** if desired and extract the entire ZIP before opening it.
+
+A saved chat can contain source-only widgets. The export report counts chats and selected attachments, so a successful save does not guarantee visual fidelity.
 
 ### Recover an interrupted folder backup
 
@@ -187,7 +208,7 @@ npm test
 npm run check
 ```
 
-`npm test` runs parser, pagination, archive and backup regression tests. `npm run check` additionally syntax-checks every JavaScript entry point.
+`npm test` covers parsing, pagination, Markdown, widget rendering, archives and backups. `npm run check` also checks JavaScript syntax. For a browser smoke test with synthetic chats, run `python scripts/archive_fixture.py` with Python Playwright and Chromium installed. Set `CHROME_PATH` to use a specific Chromium executable.
 
 The main files are listed below.
 
@@ -196,6 +217,9 @@ The main files are listed below.
 - `console-ui.js` — shared handheld theme and local canvas pixel art
 - `overlay.js` — in-page exporter and ChatGPT extraction fallbacks
 - `archive.js` — attachment lookup, local links, HTML and ZIP output
+- `markdown.js` — offline formatting for ordinary messages
+- `genui.js`, `genui-parser.js` and `genui-values.js` — widget snapshots, parsing and limited expression support
+- `genui-charts.js` and `genui-svg.js` — chart tables and offline vector graphics
 - `backup.js` — project export, reports and incremental snapshots
 - `api.js` — authenticated conversation pagination and page merging
 - `parser.js` — conversation-shape parsing and output formatting

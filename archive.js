@@ -92,6 +92,9 @@ article{margin:24px 0;padding:20px;background:#211d40;border-radius:16px;border-
 section{white-space:pre-wrap;margin-top:12px}
 img{display:block;max-width:100%;max-height:85vh;margin:14px auto}
 a{color:#a1dcff} @media print{body,article,.assistant,small,.assistant small,a{background:white;color:black}}
+${globalThis.__orbitMarkdown?.css || ""}
+${globalThis.__orbitRich?.css || ""}
+${globalThis.__orbitCharts?.css || ""}
 </style><header>✦ ORBIT / OFFLINE ARCHIVE</header><h1>${escape(title)}</h1>
 ${entries.join("\n")}</html>`;
   }
@@ -246,11 +249,16 @@ ${entries.join("\n")}</html>`;
         else if (format === "md") links.push(`${image && embed ? "!" : ""}[${name}](${path})`);
         else links.push(path);
       }
-      const raw = parser.formatTurn({...turn, text:content}, names.assistant, names.user, format !== "md");
       if (format === "html") {
-        const heading = raw.slice(0, -content.length - 1);
-        entries.push(`<article class="${turn.role}"><small>${escape(heading)}</small><section>${escape(content)}</section>${links.join("<br>")}</article>`);
-      } else entries.push([raw,...links].join("\n\n"));
+        const heading = parser.formatTurn({...turn, text:""}, names.assistant, names.user, true).trimEnd();
+        const body = turn.role === "assistant" && globalThis.__orbitRich
+          ? globalThis.__orbitRich.render(content, "html", index)
+          : globalThis.__orbitMarkdown?.render(content) ?? escape(content);
+        entries.push(`<article class="${turn.role}"><small>${escape(heading)}</small><section class="orbit-md">${body}</section>${links.join("<br>")}</article>`);
+      } else {
+        const raw = parser.formatTurn({...turn, text:content}, names.assistant, names.user, format !== "md");
+        entries.push([raw,...links].join("\n\n"));
+      }
       if (index % 200 === 199) await new Promise(resolve => setTimeout(resolve, 0));
     }
     check();

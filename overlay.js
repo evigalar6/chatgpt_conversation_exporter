@@ -147,6 +147,7 @@
     };
     const project = field("project").checked && projectId();
     const options = {
+      richContent:1,
       imageAdapter:field("files").checked ? 3 : undefined,
       format:getSelectedFormat(), files:field("files").checked,
       users:field("files").checked && field("users").checked,
@@ -364,6 +365,9 @@
     // Keep HTML source out of the preview and never execute conversation markup.
     if (getSelectedFormat() === "html") {
       const doc = new DOMParser().parseFromString(text, "text/html");
+      doc.querySelectorAll(".orbit-source,.orbit-chart svg").forEach(node => node.remove());
+      doc.querySelectorAll("div,li,tr,p,h1,h2,h3,h4,h5,h6,pre").forEach(node => node.append("\n"));
+      doc.querySelectorAll("td,th").forEach(node => node.append("\t"));
       text = [...doc.querySelectorAll("article")].map(article =>
         [...article.children].map(node => node.textContent || node.querySelector("img")?.alt || "").join("\n")
       ).join("\n\n");
