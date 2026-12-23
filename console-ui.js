@@ -87,6 +87,9 @@
     #ce-close {flex:none;padding:0;width:30px;min-height:27px;border-radius:50%;font-size:18px}
     .format label {padding:8px}
     .options {margin:10px 0 14px;font-size:13px}
+    .options [hidden] {display:none}
+    .options summary {cursor:pointer;color:var(--mint);padding:5px 0}
+    .options select {font:inherit;background:var(--ink);color:#eee5ff;border:1px solid var(--mint);border-radius:5px;padding:4px}
     .options label {display:block;cursor:pointer;padding:3px 0}
     .options input {accent-color:var(--mint);vertical-align:middle}
     #ce-options {padding-left:20px;border-left:2px solid var(--pink)}
