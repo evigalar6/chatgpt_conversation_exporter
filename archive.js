@@ -114,6 +114,44 @@ ${entries.join("\n")}</html>`;
     };
   }
 
+  function downloadRoutes(file, role, conversation, project) {
+    if (file.path) {
+      const query = new URLSearchParams({
+        download_intent:String(!file.image), message_id:file.messageId, sandbox_path:file.path
+      });
+      return ["/backend-api/conversation/" + encodeURIComponent(conversation) + "/interpreter/download?" + query];
+    }
+    const id = encodeURIComponent(file.id);
+    const query = new URLSearchParams();
+    if (role !== "user") query.set("conversation_id", conversation);
+    query.set("download_intent", String(!file.image));
+    if (role === "user" && project) query.set("gizmo_id", project);
+    if (file.image) query.set("inline", "true");
+    if (role !== "user" && file.image) query.set("include_library_file_state", "true");
+    return ["/backend-api/files/download/" + id + "?" + query, "/backend-api/files/" + id + "/download"];
+  }
+
+  async function resolveFile(routes, request, check) {
+    const attempts = [];
+    for (const route of routes) {
+      check();
+      try {
+        const info = await request(route);
+        if (info?.download_url) return info;
+        attempts.push("no_download_url");
+      } catch (error) {
+        check();
+        const code = error.status;
+        attempts.push(Number.isInteger(code) ? "http_" + code : "request_failed");
+        if (![400,404,405,422].includes(code)) break;
+      }
+    }
+    throw Object.assign(Error("File lookup failed"), {
+      status:attempts.every(code => code === "http_404") ? 404 : undefined,
+      lookupAttempts:attempts
+    });
+  }
+
   async function build({ turns, title, format, names, parser, getFile, put, check, embed, group, progress }) {
     const records = [], seen = new Map(), entries = [];
     const total = turns.reduce((n,t) => n + (t.files?.length || 0), 0);
@@ -127,7 +165,8 @@ ${entries.join("\n")}</html>`;
         let item = file.id && seen.get(file.id);
         if (!item) {
           const name = safe(file.name || file.id);
-          item = {name, role:turn.role, messages:[], status:"unsupported"};
+          item = {number:records.length + 1, name, role:turn.role, messages:[], status:"unsupported",
+            source:file.path ? "sandbox" : file.id ? "file" : "unsupported"};
           records.push(item);
           if (file.id) {
             seen.set(file.id, item);
@@ -137,6 +176,19 @@ ${entries.join("\n")}</html>`;
             } catch (error) {
               check();
               item.status = error.status === 404 ? "missing" : "failed";
+              if (error.lookupAttempts) {
+                item.stage = "lookup";
+                item.attempts = error.lookupAttempts;
+              } else {
+                item.stage = "download";
+                const reasons = new Map([
+                  ["Unknown file host.", "unapproved_host"], ["Asset too large.", "size_limit"],
+                  ["Empty download.", "empty"], ["Invalid image.", "invalid_image"],
+                  ["File unavailable.", "invalid_response"]
+                ]);
+                item.reason = error.status >= 400 && Number.isInteger(error.status)
+                  ? "http_" + error.status : reasons.get(error.message) || "network_or_response";
+              }
             }
             check();
             if (data) {
@@ -181,5 +233,5 @@ ${entries.join("\n")}</html>`;
     return {text, manifest};
   }
 
-  globalThis.__orbitArchive = { archiveTurns, build, zipWriter, safe };
+  globalThis.__orbitArchive = { archiveTurns, build, zipWriter, safe, downloadRoutes, resolveFile };
 })();
