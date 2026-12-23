@@ -131,3 +131,29 @@ with sync_playwright() as pw:
             JSON.parse(await read("orbit-sync.json")).state === "idle";
     }""")
     print("Recovered after reload without downloading again")
+
+    # A stale API response must not silently substitute another conversation.
+    p.evaluate("""() => {
+        document.body.innerHTML = '<div data-testid="conversation-turn-1"><article data-testid="inner"><div data-message-author-role="user">visible fallback</div></article></div>';
+    }""")
+    p.route("**/backend-api/conversation/**",lambda r:r.fulfill(json={
+        "conversation_id":"other","messages":[{"id":"x","role":"user","content":"wrong chat"}]}))
+    for f in ['vendor/zip','archive','backup','parser','api','console-ui','overlay']:
+        p.add_script_tag(path=f+'.js')
+    fallback=save().read_text()
+    assert fallback.count('visible fallback')==1 and 'wrong chat' not in fallback
+    assert 'may omit' in p.inner_text('#ce-status')
+    p.route("**/backend-api/conversation/**",lambda r:r.fulfill(status=403,body="PRIVATE_BODY"))
+    save()
+    assert 'PRIVATE_BODY' not in p.locator('#ce-debug').text_content()
+    p.click('label[for=ce-format-txt]')
+    p.check('#ce-files')
+    p.check('#ce-users')
+    p.evaluate("""() => {
+        history.pushState({}, "", "/c/another");
+        window.dispatchEvent(new PopStateEvent("popstate"));
+    }""")
+    assert p.is_checked('#ce-format-md') and p.is_visible('#ce-embed')
+    assert not p.is_checked('#ce-users') and p.is_hidden('#ce-project-row')
+    assert p.input_value('#ce-preview-output') == ""
+    print("Fallback, diagnostics and navigation verified")
