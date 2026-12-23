@@ -10,7 +10,14 @@ The preservation target is a portable folder that still reads offline. A success
 - Validate upload, image generation tool output, Library and sandbox adapters against redacted fixtures. Never infer file ownership from a filename alone. Report missing, expired, unsupported and inaccessible items separately. No credentials or temporary download URLs in archive metadata.
 - Check recovered bytes, provenance, cancellation, failed downloads and offline rendering. Keep a visible warning until coverage has been verified on real conversations.
 
-## 1.4 · Project exports
+## 1.4 · Offline reading and GenUI
+
+- Reconstruct supported assistant widgets from saved message text in single chats, ZIPs and folder snapshots. Preserve the initial state and expandable widget source in offline HTML.
+- Use readable labels and data tables in Markdown and plain text where possible. Keep unsupported content as source. Never execute code from conversations.
+- Test mixed Markdown, nested layouts, charts, SVG, unknown widgets and broken markup. See [format coverage and limitations](README.md#genui-in-exported-conversations).
+- Future work includes more widget schemas, accessible chart alternatives and offline math typesetting.
+
+## Project exports
 
 - Discover project ID, validate paginated membership and handle duplicate pages. Include a project picker with all/selected chats and a preflight summary. Keep project knowledge files separate from message attachments.
 - Fetch sequentially. Produce one folder per chat with stable IDs, a linked index, per-chat manifests and an overall result. Never substitute another chat's DOM on API failure.
