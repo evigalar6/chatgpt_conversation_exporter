@@ -84,21 +84,37 @@ a{color:#a1dcff} @media print{body,article,.assistant,small,.assistant small,a{b
 ${entries.join("\n")}</html>`;
   }
 
-  function zipWriter(stream) {
+  function outputMode({sync, project, files, mode, canStream}) {
+    if (sync) return "folder";
+    if (!project && !files) return "document";
+    return canStream && (mode === "stream" || (mode === "auto" && project)) ? "stream" : "memory";
+  }
+
+  function zipWriter(stream, check = () => {}) {
     let chunks = [], size = 0, count = 0;
     const zip = new globalThis.__orbitZip.Zip((error, bytes) => {
       if (error) throw error;
       size += bytes.length;
-      if (size > (stream ? 4_000_000_000 : 256_000_000)) throw Error("ZIP size limit reached. Use a folder or smaller selection.");
+      if (size > (stream ? 4_000_000_000 : 256_000_000)) throw Error(stream
+        ? "4 GB ZIP limit reached. Use a folder backup or export fewer chats."
+        : "256 MB memory limit reached. Try Stream to disk if available or export fewer files.");
       chunks.push(bytes);
     });
     async function flush() {
       if (!stream) return;
-      for (const chunk of chunks) await stream.write(chunk);
+      const block = 1024 * 1024;
+      for (const chunk of chunks) {
+        for (let offset = 0; offset < chunk.length; offset += block) {
+          check();
+          await stream.write(chunk.subarray(offset, offset + block));
+          check();
+        }
+      }
       chunks = [];
     }
     return {
       async put(path, data) {
+        check();
         if (++count >= 65535) throw Error("Too many files for ZIP32.");
         const entry = new globalThis.__orbitZip.ZipPassThrough(path);
         zip.add(entry);
@@ -106,10 +122,13 @@ ${entries.join("\n")}</html>`;
         await flush();
       },
       async finish() {
+        check();
         zip.end();
         await flush();
         if (stream) return stream.close();
-        return new Blob(chunks, {type:"application/zip"});
+        const blob = new Blob(chunks, {type:"application/zip"});
+        chunks = [];
+        return blob;
       }
     };
   }
@@ -233,5 +252,5 @@ ${entries.join("\n")}</html>`;
     return {text, manifest};
   }
 
-  globalThis.__orbitArchive = { archiveTurns, build, zipWriter, safe, downloadRoutes, resolveFile };
+  globalThis.__orbitArchive = { archiveTurns, build, outputMode, zipWriter, safe, downloadRoutes, resolveFile };
 })();
