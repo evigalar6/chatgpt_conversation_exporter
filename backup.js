@@ -106,7 +106,8 @@
       if (dir && !unavailable) {
         await write(dir, "latest.json", JSON.stringify({...chat, snapshot, settings, title, files}));
       }
-      results.push({id:chat.id, title, unavailable, status:unavailable ? "partial" : "saved",
+      const issues = (manifest.attachments || []).filter(item => !item.path);
+      results.push({id:chat.id, title, unavailable, issues, status:unavailable ? "partial" : "saved",
         path:dir ? base + "/" + snapshot : base});
     }
     check();
@@ -114,7 +115,8 @@
     const index = results.map(row => {
       const title = String(row.title || row.id).replace(/[\r\n\[\]<>\\]/g," ");
       const link = row.path ? `[${title}](${row.path}/conversation.${options.format})` : title;
-      return `- ${link} · ${row.status}`;
+      const detail = row.unavailable ? ` · ${row.unavailable} unavailable · [details](${row.path}/manifest.json)` : "";
+      return `- ${link} · ${row.status}${detail}`;
     });
     await put("index.md", "# Orbit archive\n\n" + index.join("\n"));
     await put("manifest.json", JSON.stringify({schema:1,results}, null, 2));
