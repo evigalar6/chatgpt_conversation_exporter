@@ -21,7 +21,8 @@
     for (const file of generatedOnly ? [] : [].concat(message.metadata?.attachments || [])) {
       add(file?.id || file?.file_id, file?.name || file?.filename, file?.mime_type?.startsWith("image/"));
     }
-    for (const part of [message.content, ...[].concat(message.content?.parts || [])]) {
+    const content = message.content ?? message.text;
+    for (const part of [content, ...[].concat(content?.parts || [])]) {
       if (generatedOnly && !generatedPart(part)) continue;
       if (typeof part?.asset_pointer === "string") {
         const match = /^(?:file-service|sediment):\/\/([\w-]{1,180})$/.exec(part.asset_pointer);
@@ -32,7 +33,7 @@
         }
       }
       if (typeof part === "string") {
-        if (message.author?.role !== "assistant") continue;
+        if ((message.author?.role || message.role) !== "assistant") continue;
         for (const match of part.matchAll(/!?\[[^\]\n]*\]\(sandbox:(\/(?:mnt\/data|workspace\/scratch\/[\w-]+)\/[^\s)]+)\)/g)) {
           const path = match[1];
           const name = path.split("/").pop();
@@ -52,6 +53,16 @@
 
   function archiveTurns(messages, parser, includeUser) {
     const turns = [];
+    // A tool or assistant can echo a user upload, even before its user turn
+    // in a paged response. Exclude these IDs across the whole conversation.
+    const excluded = new Set();
+    if (!includeUser) {
+      for (const raw of messages) {
+        const message = raw?.message || raw;
+        if ((message?.author?.role || message?.role) !== "user") continue;
+        for (const file of assets(message)) if (file.id) excluded.add(file.id);
+      }
+    }
     for (const raw of messages) {
       const message = raw?.message || raw;
       if (!message || parser.isHiddenMessage(raw)) continue;
@@ -59,7 +70,8 @@
       const generated = role === "tool";
       const knownTool = /^image_gen(?:\.|$)|^dalle(?:\.|$)/i.test(message.author?.name || "");
       if (!generated && role !== "assistant" && role !== "user") continue;
-      const files = role === "user" && !includeUser ? [] : assets(message, generated && !knownTool);
+      const files = role === "user" && !includeUser ? [] : assets(message, generated && !knownTool)
+        .filter(file => !excluded.has(file.id));
       const turn = !generated && parser.extractTurnsFromMessages([message])[0];
       if (turn || files.length) turns.push({ ...(turn || {role: generated ? "assistant" : role, text: ""}), files });
     }
