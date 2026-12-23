@@ -174,6 +174,14 @@ test("project manifest reports unresolved references without raw errors or tempo
   assert.equal(issues.length,1);
   assert.equal(issues[0].number,2);
   assert.equal(issues[0].reason,"http_404");
-  assert.match(output["index.md"],/1 unavailable/);
+  assert.match(output["index.md"],/Saved with unavailable attachments · 1 unavailable/);
+  assert.equal(JSON.parse(output["manifest.json"]).results[0].status,"partial");
   assert.doesNotMatch(JSON.stringify(output),/private-url/);
+});
+
+test("summary separates saved chat warnings from failures", () => {
+  const {summary} = globalThis.__orbitBackup;
+  const rows = ["saved","unchanged","partial","partial","failed"].map(status=>({status}));
+  assert.equal(summary(rows),"1 saved · 1 unchanged · Saved with unavailable attachments (2) · 1 failed");
+  assert.equal(summary(rows.slice(0,2)),"1 saved · 1 unchanged · 0 failed");
 });
