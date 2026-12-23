@@ -24,10 +24,10 @@ with sync_playwright() as pw:
         else:r.fulfill(json={'title':'Тест <script>', 'update_time':123, 'messages':[
                 {'id':'1','author':{'role':'user'},'content':{'parts':['hello']},'metadata':{'attachments':[{'id':'file-user','name':'user.png'}]}},
                 {'id':'2','author':{'role':'assistant'},'content':{'content_type':'multimodal_text','parts':[{'asset_pointer':'file-service://file-ai'}]}},
-                {'id':'3','author':{'role':'assistant'},'content':{'parts':['<script>alert(1)</script> ![preview](sandbox:/workspace/scratch/demo/sample.png)']}}]})
+                {'id':'3','author':{'role':'assistant'},'content':{'parts':['<script>alert(1)</script> ![preview](sandbox:/workspace/scratch/demo/sample.png)\n\n<card><title>Demo</title><text>{2+3} units</text></card>']}}]})
     p.route('**/*',fixture)
     p.goto('https://chatgpt.com/g/g-p-abc-test/c/a')
-    for f in ['vendor/zip','archive','backup','parser','api','console-ui','overlay']:p.add_script_tag(path=f+'.js')
+    for f in ['vendor/zip','markdown','genui-parser','genui-values','genui-charts','genui-svg','genui','archive','backup','parser','api','console-ui','overlay']:p.add_script_tag(path=f+'.js')
     def save():
         with p.expect_download() as dl:p.click('#ce-export')
         print(dl.value.suggested_filename,p.inner_text('#ce-status'))
@@ -36,7 +36,11 @@ with sync_playwright() as pw:
         p.click('label[for=ce-'+('html' if fmt=='html' else 'format-'+fmt)+']')
         content=save().read_text()
         assert 'hello' in content
-        if fmt=='html':assert '<script>' not in content
+        assert '5 units' in content
+        if fmt=='html':
+            assert '<script>' not in content and 'class="g-card"' in content
+            assert 'Widget source' not in p.input_value('#ce-preview-output')
+        else:assert '<card>' not in content
     p.check('#ce-files')
     for users,project in [(False,False),(True,False),(True,True)]:
         if users:p.check('#ce-users')
@@ -138,7 +142,7 @@ with sync_playwright() as pw:
     }""")
     p.route("**/backend-api/conversation/**",lambda r:r.fulfill(json={
         "conversation_id":"other","messages":[{"id":"x","role":"user","content":"wrong chat"}]}))
-    for f in ['vendor/zip','archive','backup','parser','api','console-ui','overlay']:
+    for f in ['vendor/zip','markdown','genui-parser','genui-values','genui-charts','genui-svg','genui','archive','backup','parser','api','console-ui','overlay']:
         p.add_script_tag(path=f+'.js')
     fallback=save().read_text()
     assert fallback.count('visible fallback')==1 and 'wrong chat' not in fallback
