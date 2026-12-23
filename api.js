@@ -31,10 +31,11 @@
   }
 
   function getInitialMessages(conversation) {
+    const active = getActiveMappingMessages(conversation);
+    if (active.length) return active;
     const candidates = [
       conversation?.messages,
-      conversation?.linear_conversation,
-      getActiveMappingMessages(conversation)
+      conversation?.linear_conversation
     ].filter(Array.isArray);
 
     return candidates.sort((left, right) => right.length - left.length)[0] || [];

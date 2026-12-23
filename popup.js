@@ -49,7 +49,7 @@ async function openOverlay() {
     await chrome.scripting.executeScript({
       target: { tabId: activeTab.id },
       world: "MAIN",
-      files: ["parser.js", "api.js", "console-ui.js", "overlay.js"]
+      files: ["vendor/zip.js", "archive.js", "backup.js", "parser.js", "api.js", "console-ui.js", "overlay.js"]
     });
 
     setStatus("Exporter opened on the current page.");

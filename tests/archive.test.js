@@ -1,0 +1,100 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+require("../parser.js");
+require("../archive.js");
+require("../backup.js");
+const parser = globalThis.__conversationExporterParser;
+const {archiveTurns, build} = globalThis.__orbitArchive;
+const {run, inventory} = globalThis.__orbitBackup;
+
+function message(role, id) {
+  return {author:{role}, content:{parts:[{asset_pointer:"file-service://" + id}]}};
+}
+
+test("assistant-only mode preserves user text and skips user files and hidden turns", () => {
+  const user = message("user","file-user");
+  user.content.parts.push("Hello");
+  const hidden = {...message("assistant","file-hidden"), metadata:{is_visually_hidden_from_conversation:true}};
+  const messages = [user, hidden, message("assistant","file-ai")];
+  const turns = archiveTurns(messages, parser, false);
+  assert.deepEqual(turns.map(t => [t.text,t.files.length]), [["Hello",0],["",1]]);
+  assert.equal(archiveTurns(messages, parser, true)[0].files[0].id,"file-user");
+});
+
+test("HTML escapes untrusted names and text, deduplicates assets and records errors", async () => {
+  const turns = archiveTurns([message("assistant","a"),message("assistant","a"),message("assistant","b")],parser,false);
+  turns[0].files[0].name = "../../x.png";
+  turns[0].text = "<script>bad()</script>";
+  let calls = 0;
+  const paths = [];
+  const {text,manifest} = await build({
+    title:"<script>", turns, parser, names:{assistant:"<script>"}, format:"html", embed:true, group:true,
+    getFile:async id => {
+      calls++;
+      if (id === "b") throw Error("secret-url");
+      return {type:"image/png",bytes:new Uint8Array([1])};
+    },
+    check(){}, progress(){}, put:async path => paths.push(path)
+  });
+  assert.equal(calls,2);
+  assert.equal(manifest.unavailable,1);
+  assert.deepEqual(manifest.attachments[0].messages,[1,2]);
+  assert.equal(paths.length,3);
+  assert.ok(!paths[0].includes("../"));
+  assert.doesNotMatch(text + JSON.stringify(manifest.attachments), /<script>|secret-url/);
+  assert.equal(text.match(/<img /g).length,2);
+});
+
+test("project inventory deduplicates pages and rejects stalled cursors or ambiguous endings",async()=>{
+  const pages = [{items:[{id:"a"}],next_cursor:"x"},{items:[{id:"a"},{id:"b"}],next_cursor:null}];
+  assert.deepEqual((await inventory("g-p-a",async()=>pages.shift())).map(c=>c.id),["a","b"]);
+  await assert.rejects(inventory("g-p-a",async()=>({items:[],next_cursor:"x"})),/stalled/);
+  await assert.rejects(inventory("g-p-a",async()=>({items:[]})),/last project page/);
+});
+
+class Folder extends Map {
+  async getDirectoryHandle(key,{create}={}) {
+    if (!this.has(key) && create) this.set(key,new Folder());
+    if (!this.has(key)) throw Error("missing");
+    return this.get(key);
+  }
+  async getFileHandle(key) {
+    return {getFile:async()=>new Blob([this.get(key)]),createWritable:async()=>({
+      write:async data=>this.set(key,data),close:async()=>{}
+    })};
+  }
+}
+
+test("sync skips verified files, preserves edits, and never promotes partial snapshots",async()=>{
+  const folder = new Folder();
+  let partial = false;
+  const sync = () => run({
+    folder, chats:[{id:"a",updated:12}], options:{format:"md"},check(){},progress(){},
+    async exportChat(id, put) {
+      await put("conversation.md","test");
+      return {title:"Orbit",unavailable:partial ? 1 : 0};
+    }
+  });
+  assert.equal((await sync())[0].status,"saved");
+  assert.equal((await sync())[0].status,"unchanged");
+  const dir = folder.get("chat-a");
+  const checkpoint = dir.get("latest.json");
+  const original = dir.get(JSON.parse(checkpoint).snapshot);
+  original.set("conversation.md","local edit");
+  partial = true;
+  assert.equal((await sync())[0].status,"partial");
+  assert.equal(dir.get("latest.json"),checkpoint);
+  partial = false;
+  assert.equal((await sync())[0].status,"saved");
+  assert.notEqual(dir.get("latest.json"),checkpoint);
+  assert.equal(original.get("conversation.md"),"local edit");
+});
+
+test("attachment extraction prefers active mapping over a larger alternate array", () => {
+  const api = require("../api.js");
+  const selected = message("assistant","selected");
+  assert.deepEqual(api.getInitialMessages({
+    current_node:"current", mapping:{current:{message:selected}},
+    messages:[selected,message("assistant","discarded")]
+  }),[selected]);
+});
