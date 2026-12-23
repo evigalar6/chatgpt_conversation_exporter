@@ -5,7 +5,7 @@
   <img src="docs/Orbit.png" width="410" alt="Orbit exporter panel with a pixel astronaut, speaker names, MD and TXT options, and preview and export buttons">
 </div>
 
-## Orbit Archives · v1.3.1
+## Orbit Archives · v1.3.2
 
 [Download ZIP from main](https://github.com/evigalar6/chatgpt_conversation_exporter/archive/refs/heads/main.zip) · [Install](#install) · [Update](#update) · [Roadmap](ROADMAP.md)
 
@@ -15,6 +15,16 @@ Choose **MD**, **TXT** or **HTML**. Preview shows the current conversation as te
 - **Embed local images** shows images inline in HTML and Markdown. **Group by type** separates images from other files under each speaker. Extract the whole ZIP before opening the conversation.
 - **All project chats** (beta) exports chats one at a time from a project conversation. Open `index.md` to find a chat or inspect its report. Files attached only to the project are outside the export.
 - **Incremental folder backup** (beta) writes snapshots to a dedicated folder. Choose the same folder and settings next time. Orbit verifies timestamps and file hashes before reusing a snapshot. It keeps previous snapshots and updates the indexes. A snapshot with unavailable attachments leaves the last complete snapshot in place so the next sync retries.
+
+### Recover an interrupted folder backup
+
+Run Sync again with the same destination and chat or project. Keep `orbit-sync.json` in the backup folder. Orbit uses it to track recovery.
+
+- During collection, Orbit leaves the previous indexes and `latest.json` files in place. Interrupted downloads may leave unreferenced snapshots. Orbit keeps them and may download those chats again.
+- Once collection finishes, Orbit records the pending metadata before updating any pointers. If publication stops, `index.md` and `manifest.json` can temporarily disagree. The next Sync replays the pending updates before processing chats, even if the format has changed.
+- After both indexes close successfully, the journal returns to `idle`. Older backups without a journal work as before.
+
+A fresh Sync needs access to ChatGPT and the backup folder. Avoid running simultaneous backups from different browsers or devices.
 
 ### Choosing ZIP output
 
