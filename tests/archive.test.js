@@ -58,9 +58,16 @@ class Folder extends Map {
     if (!this.has(key)) throw Error("missing");
     return this.get(key);
   }
-  async getFileHandle(key) {
+  async getFileHandle(key,{create}={}) {
+    if (!create && !this.has(key)) throw new DOMException("missing","NotFoundError");
+    let pending;
     return {getFile:async()=>new Blob([this.get(key)]),createWritable:async()=>({
-      write:async data=>this.set(key,data),close:async()=>{}
+      write:async data=>{ pending = data; },
+      close:async()=>{
+        this.beforeClose?.(key,pending);
+        this.set(key,pending);
+      },
+      abort:async()=>{}
     })};
   }
 }
@@ -215,4 +222,82 @@ test("disk writes are bounded and cancellation stops the current entry", async (
   await assert.rejects(writer.put("large.bin", new Uint8Array(3 * 1024 * 1024)), /cancelled/);
   assert.equal(blocks, 1);
   await assert.rejects(writer.finish(), /cancelled/);
+});
+
+function backupFixture() {
+  const folder = new Folder();
+  const exported = [];
+  function sync(updated, progress = () => {}, format = "md") {
+    return run({folder, chats:[{id:"a",updated},{id:"b",updated}], options:{format},
+      check(){}, progress, async exportChat(id, put) {
+        exported.push(id);
+        await put("conversation." + format, id + updated);
+        return {title:id,unavailable:0};
+      }});
+  }
+  function consistent(version, format = "md") {
+    const {results} = JSON.parse(folder.get("manifest.json"));
+    assert.equal(results.length,2);
+    for (const {id,path} of results) {
+      const dir = folder.get("chat-" + id);
+      const {snapshot,updated} = JSON.parse(dir.get("latest.json"));
+      assert.equal(updated,version);
+      assert.equal(path,"chat-" + id + "/" + snapshot);
+      assert.ok(folder.get("index.md").includes("(" + path + "/conversation." + format + ")"));
+      assert.equal(dir.get(snapshot).get("conversation." + format),id + version);
+    }
+  }
+  return {folder,sync,consistent,exported};
+}
+
+test("interruption between chats keeps both indexes and pointers on the prior generation",async()=>{
+  const {folder,sync,consistent} = backupFixture();
+  await sync(1);
+  await assert.rejects(sync(2,n=>{ if (n===2) throw Error("stop"); }),/stop/);
+  consistent(1);
+  assert.equal(JSON.parse(folder.get("orbit-sync.json")).state,"collecting");
+  await sync(2);
+  consistent(2);
+});
+
+for (const failure of ["ready","latest.json","index.md","manifest.json","idle"]) {
+  test("sync recovers after failed close of " + failure,async()=>{
+    const {folder,sync,consistent,exported} = backupFixture();
+    await sync(1);
+    const target = failure === "latest.json" ? folder.get("chat-b") : folder;
+    target.beforeClose = (key,data)=>{
+      if ((key === "orbit-sync.json" ? JSON.parse(data).state : key) === failure) throw Error("disk full");
+    };
+    await assert.rejects(sync(2),/disk full/);
+    target.beforeClose = null;
+    const prepared = failure !== "ready";
+    assert.equal(JSON.parse(folder.get("orbit-sync.json")).state,prepared ? "ready" : "collecting");
+    if (!prepared) consistent(1);
+    exported.length = 0;
+    await sync(2,()=>consistent(prepared ? 2 : 1));
+    consistent(2);
+    assert.equal(exported.length,prepared ? 0 : 2);
+    assert.equal(JSON.parse(folder.get("orbit-sync.json")).state,"idle");
+  });
+}
+
+test("recovery survives a second interruption and uses the original format",async()=>{
+  const {folder,sync,consistent} = backupFixture();
+  folder.beforeClose = key=>{ if (key==="manifest.json") throw Error("offline"); };
+  await assert.rejects(sync(1),/offline/);
+  const pending = folder.get("orbit-sync.json");
+  await assert.rejects(sync(2,()=>assert.fail(),"html"),/offline/);
+  assert.equal(folder.get("orbit-sync.json"),pending);
+  folder.beforeClose = null;
+  await sync(2,()=>consistent(1),"html");
+  consistent(2,"html");
+});
+
+test("a malformed journal stops sync before metadata changes",async()=>{
+  const {folder,sync,consistent} = backupFixture();
+  await sync(1);
+  folder.set("orbit-sync.json","{");
+  await assert.rejects(sync(2),/Unreadable/);
+  consistent(1);
+  assert.equal(folder.get("orbit-sync.json"),"{");
 });
