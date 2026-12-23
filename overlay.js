@@ -233,12 +233,11 @@
       if (project || folder) {
         const rows = await backup.run({chats, folder, zip, options, check, exportChat,
           progress:(n,total) => { label = "Chat " + n + "/" + total; setStatus(label); }});
-        const count = state => rows.filter(row => row.status === state).length;
-        message = `${count("saved")} saved · ${count("unchanged")} unchanged · ${count("partial")} partial · ${count("failed")} failed`;
+        message = backup.summary(rows);
       } else {
         const result = await exportChat(conversationId, zip.put);
         const saved = result.attachments.filter(item => item.path).length;
-        message = result.messages + " messages · " + saved + (saved === 1 ? " file" : " files");
+        message = (unavailable ? backup.attachmentWarning + " · " : "") + result.messages + " messages · " + saved + (saved === 1 ? " file" : " files");
       }
       check();
       if (zip) {
@@ -246,7 +245,7 @@
         check();
         if (blob) downloadBlob(blob, project || title, "zip");
       }
-      setStatus(message + (unavailable ? " · " + unavailable + " attachments unavailable. See manifest.json." : ""), !!unavailable);
+      setStatus(message + (unavailable ? " · " + unavailable + (unavailable === 1 ? " file unavailable" : " files unavailable") + ". See manifest.json." : ""), !!unavailable);
     } catch (error) {
       if (stream) await stream.abort().catch(() => {});
       throw error;
