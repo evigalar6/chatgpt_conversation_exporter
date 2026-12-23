@@ -360,3 +360,20 @@ test("extraction does not format dates and repeated formatting reuses one date f
   await isolatedParser.formatTurnsAsync(turns, "Bot", "User", "txt");
   assert.equal(formatterCount, 1);
 });
+
+test("nested messages use one text representation and respect inner hidden flags",()=>{
+  const message = {author:{role:"user"},content:"Only once"};
+  const turns = parser.extractTurnsFromMessages([
+    {message}, {metadata:{},message:{...message,metadata:{is_visually_hidden_from_conversation:true}}},
+    {role:"assistant",text:"same",content:{parts:["same","same"]}}
+  ]);
+  assert.deepEqual(Array.from(turns,t=>t.text),["Only once","same\nsame"]);
+});
+
+test("complete selected path wins over a longer array of obsolete replies",async()=>{
+  const active = {role:"assistant",content:"selected"};
+  const chat = {mapping:{a:{message:active,parent:null}},current_node:"a",
+    messages:[active,{role:"assistant",content:"alternate"}]};
+  assert.equal(parse(chat).turns.length,1);
+  assert.deepEqual(Array.from(await parser.extractTurnsAsync(chat),t=>t.text),["selected"]);
+});

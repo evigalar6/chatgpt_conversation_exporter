@@ -37,7 +37,7 @@ async function openOverlay() {
     }
 
     const url = new URL(activeTab.url);
-    if (!["chatgpt.com", "chat.openai.com"].includes(url.hostname)) {
+    if (!["https://chatgpt.com", "https://chat.openai.com"].includes(url.origin)) {
       throw new Error("Open the target conversation on ChatGPT first.");
     }
 

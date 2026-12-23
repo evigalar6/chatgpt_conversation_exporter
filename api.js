@@ -4,8 +4,10 @@
   }
 
   function getMessageTime(message) {
-    const value = Number(message?.create_time ?? message?.message?.create_time);
-    return Number.isFinite(value) ? value : null;
+    const raw = message?.create_time ?? message?.message?.create_time;
+    if (raw == null || raw === "") return null;
+    const value = Number(raw);
+    return Number.isFinite(value) ? (value >= 1e11 ? value / 1000 : value) : null;
   }
 
   function getActiveMappingMessages(conversation) {
@@ -122,6 +124,9 @@
     const seenCursors = new Set();
     let cursor = getOldestMessageId(initialMessages);
     let pagesFetched = 0;
+    if (!cursor && initialConversation?.has_more === true) {
+      throw Error("Missing conversation cursor while more messages are pending.");
+    }
     let complete = !cursor;
 
     while (cursor && pagesFetched < maxPages && !seenCursors.has(cursor)) {
@@ -136,7 +141,9 @@
       pagesFetched += 1;
       const pageMessages = getPageMessages(page);
 
+      const more = page.has_more ?? page.data?.has_more;
       if (!pageMessages.length) {
+        if (more === true) throw Error("Empty conversation page with more messages pending.");
         complete = true;
         break;
       }
@@ -153,6 +160,7 @@
       });
 
       if (!newMessages.length) {
+        if (more === true) throw Error("Conversation pagination stalled before the last page.");
         complete = true;
         break;
       }
@@ -160,10 +168,13 @@
       messageArrays.push(newMessages);
       onProgress?.({ pagesFetched, messagesFetched: knownIds.size });
 
-      const nextCursor = getOldestMessageId(pageMessages);
-      if (!nextCursor || seenCursors.has(nextCursor)) {
+      if (more === false) {
         complete = true;
         break;
+      }
+      const nextCursor = getOldestMessageId(newMessages);
+      if (!nextCursor || seenCursors.has(nextCursor)) {
+        throw Error("Cannot continue conversation pagination without a fresh message ID.");
       }
       cursor = nextCursor;
     }
@@ -175,7 +186,7 @@
     return {
       conversationJson: {
         ...initialConversation,
-        messages: mergeMessages(messageArrays)
+        messages: mergeMessages(messageArrays.reverse())
       },
       pagesFetched
     };

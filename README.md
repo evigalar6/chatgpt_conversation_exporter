@@ -5,16 +5,18 @@
   <img src="docs/Orbit.png" width="410" alt="Orbit exporter panel with a pixel astronaut, speaker names, MD and TXT options, and preview and export buttons">
 </div>
 
-## Orbit Archives · v1.3.2
+## Orbit Archives · v1.3.3
 
 [Download ZIP from main](https://github.com/evigalar6/chatgpt_conversation_exporter/archive/refs/heads/main.zip) · [Install](#install) · [Update](#update) · [Roadmap](ROADMAP.md)
 
 Choose **MD**, **TXT** or **HTML**. Preview shows the current conversation as text. HTML opens offline with local images and displays Markdown syntax as plain text.
 
-- **With attachments** puts the conversation, a manifest and the available assistant files in a ZIP. Enable **Include user attachments** to add your uploads. These settings leave message text intact.
+- **With attachments** puts the conversation, a manifest and the available assistant files in a ZIP. Enable **Include user attachments** to add your uploads. When uploads are disabled, a file ID found in a user message stays excluded even if the assistant or an image tool repeats it. This filter does not redact message text or detect copies with new IDs.
 - **Embed local images** shows images inline in HTML and Markdown. **Group by type** separates images from other files under each speaker. Extract the whole ZIP before opening the conversation.
 - **All project chats** (beta) exports chats one at a time from a project conversation. Open `index.md` to find a chat or inspect its report. Files attached only to the project are outside the export.
 - **Incremental folder backup** (beta) writes snapshots to a dedicated folder. Choose the same folder and settings next time. Orbit verifies timestamps and file hashes before reusing a snapshot. It keeps previous snapshots and updates the indexes. A snapshot with unavailable attachments leaves the last complete snapshot in place so the next sync retries.
+
+After upgrading from 1.3.2, the first Sync with attachments rebuilds snapshots once to apply the upload filter. Existing snapshots stay on disk. Review earlier exports before sharing them.
 
 ### Recover an interrupted folder backup
 
@@ -22,7 +24,7 @@ Run Sync again with the same destination and chat or project. Keep `orbit-sync.j
 
 - During collection, Orbit leaves the previous indexes and `latest.json` files in place. Interrupted downloads may leave unreferenced snapshots. Orbit keeps them and may download those chats again.
 - Once collection finishes, Orbit records the pending metadata before updating any pointers. If publication stops, `index.md` and `manifest.json` can temporarily disagree. The next Sync replays the pending updates before processing chats, even if the format has changed.
-- After both indexes close successfully, the journal returns to `idle`. Older backups without a journal work as before.
+- After both indexes close successfully, the journal returns to `idle`. During recovery, Orbit checks pending updates against their stored hashes before publishing them. If a pending file has changed or disappeared, Sync collects a fresh backup and preserves local edits. Older backups without a journal work as before.
 
 A fresh Sync needs access to ChatGPT and the backup folder. Avoid running simultaneous backups from different browsers or devices.
 
@@ -60,7 +62,7 @@ ZIP writer uses the local MIT-licensed fflate 0.8.4 Zip and ZipPassThrough expor
 
 ## What it does
 
-- Exports the active path of the current ChatGPT conversation (alternate branches are excluded).
+- Uses the active branch when ChatGPT supplies a complete conversation path.
 - Keeps user and assistant messages in their on-screen order.
 - Preserves common formatting such as paragraphs, lists, links, code blocks, quotes, and tables.
 - Lets you rename the `User` and `Assistant` speakers before exporting.
@@ -107,7 +109,7 @@ Then open your browser’s extensions page, click **Reload** on the exporter, an
    - select **Export** to download it.
 4. Close the panel with **Close** or the <kbd>Esc</kbd> key.
 
-For long conversations, the preview shows at most 200,000 characters and clearly marks a shortened preview. **Export** always downloads the complete text. Closing the panel cancels an in-progress load and clears the preview from memory.
+For long conversations, the preview shows at most 200,000 characters and clearly marks a shortened preview. The preview limit does not truncate the downloaded document. If the panel reports a fallback, check the first and last messages before relying on the export. Closing the panel cancels an in-progress load and clears the preview from memory.
 
 ### Markdown output
 
@@ -150,13 +152,13 @@ Archive and folder exports use the signed-in ChatGPT API. For a standard single-
 2. conversation data already present in the page state;
 3. visible message content in the page as a fallback.
 
-The primary source is loaded page by page until ChatGPT returns no older messages. Each request asks for up to 1000 turns; if ChatGPT rejects that batch size with HTTP 400, 413, or 422, the current load retries with 100 turns. A 429 response is not retried this way. The exporter deduplicates overlapping page boundaries and rejects unexpected page shapes rather than silently treating them as the end of a chat. When the full API load succeeds, it skips the potentially expensive page-state and DOM searches. The **Diagnostics** section shows the selected source, turn count, fallback errors, and number of API pages loaded.
+The primary source is loaded page by page until ChatGPT returns no older messages. Each request asks for up to 1000 turns; if ChatGPT rejects that batch size with HTTP 400, 413, or 422, the current load retries with 100 turns. A 429 response is not retried this way. If a page explicitly reports more history but supplies no new messages, the API load fails. ZIP and folder exports never substitute page text for a failed API request. The exporter deduplicates overlapping page boundaries and rejects unexpected page shapes rather than silently treating them as the end of a chat. When the full API load succeeds, it skips the potentially expensive page-state and DOM searches. The **Diagnostics** section shows the selected source, turn count, fallback errors, and number of API pages loaded.
 
 Message extraction and formatting run in small batches so the page can respond between batches. The date formatter is reused, and the extension avoids JSON copies of conversation objects. The panel uses an opaque background without backdrop blur, leaves the site's history methods intact, and pauses its lightweight URL check while closed or in a background tab.
 
 When you navigate to another conversation in the same ChatGPT tab, the exporter clears names, format, preview, and diagnostics. Results from an older in-progress export are ignored if the conversation changes before it finishes.
 
-For branched chats, the `current_node` chain is followed so only the branch currently selected in ChatGPT is exported. Standard text mode skips image-only turns. Archive mode also checks recognized file-only messages.
+For branched chats, a complete `current_node` chain takes priority over longer lists of replies. Page-state and visible-page fallbacks may omit older turns or include alternate replies when branch information is incomplete. Standard text mode skips image-only turns. Archive mode also checks recognized file-only messages.
 
 ## Troubleshooting
 

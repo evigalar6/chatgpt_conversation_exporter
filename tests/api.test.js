@@ -102,3 +102,34 @@ test("stops pagination when the overlay closes or the conversation changes", asy
   );
   assert.equal(requests, 1);
 });
+
+test("rejects stalled or empty pages when the server reports more history", async () => {
+  for (const messages of [[], [message("a", 2)]]) {
+    await assert.rejects(api.collectConversationPages({
+      initialConversation:{messages:[message("a", 2)]},
+      fetchPage:async()=>({data:{messages,has_more:true}})
+    }), /stalled|pending/);
+  }
+  await assert.rejects(api.collectConversationPages({
+    initialConversation:{messages:[],has_more:true}
+  }),/cursor/);
+});
+
+test("overlap with equal timestamps advances by the older page's new ID", async () => {
+  const calls = [];
+  const {conversationJson} = await api.collectConversationPages({
+    initialConversation:{messages:[message("c", 3)]},
+    async fetchPage(id) {
+      calls.push(id);
+      return id === "c" ? {messages:[message("c",3),message("b",3)],has_more:true}
+        : {messages:[message("a",1)],has_more:false};
+    }
+  });
+  assert.deepEqual(calls,["c","b"]);
+  assert.deepEqual(conversationJson.messages.map(m=>m.id),["a","b","c"]);
+});
+
+test("mixed seconds and milliseconds share a timeline", () => {
+  const sorted = api.mergeMessages([[message("late",1700000001),message("early",1700000000000)]]);
+  assert.deepEqual(sorted.map(m=>m.id),["early","late"]);
+});
