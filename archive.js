@@ -6,21 +6,29 @@
     .replace(/[^\p{L}\p{N}_.-]/gu, "_").slice(-100).replace(/[. ]+$/, "") || "file";
   const raster = /\.(png|jpe?g|webp|gif|avif)$/i;
 
-  function assets(message) {
+  function generatedPart(part) {
+    return part?.content_type === "image_asset_pointer" &&
+      (part.metadata?.dalle || part.metadata?.generation);
+  }
+
+  function assets(message, generatedOnly = false) {
     const found = new Map();
     function add(id, name, image = false) {
       if (!id || !/^[\w-]{1,180}$/.test(id)) return;
       const previous = found.get(id);
       found.set(id, { id, name: previous?.name || name, image: image || previous?.image || raster.test(name) });
     }
-    for (const file of [].concat(message.metadata?.attachments || [])) {
+    for (const file of generatedOnly ? [] : [].concat(message.metadata?.attachments || [])) {
       add(file?.id || file?.file_id, file?.name || file?.filename, file?.mime_type?.startsWith("image/"));
     }
     for (const part of [message.content, ...[].concat(message.content?.parts || [])]) {
+      if (generatedOnly && !generatedPart(part)) continue;
       if (typeof part?.asset_pointer === "string") {
-        add(part.asset_pointer.replace(/^file-service:\/\//, ""), part.name, true);
-        if (!/^file-service:\/\/[\w-]+$/.test(part.asset_pointer)) {
-          found.set("unsupported", { name: "Unsupported asset pointer" });
+        const match = /^(?:file-service|sediment):\/\/([\w-]{1,180})$/.exec(part.asset_pointer);
+        if (match) {
+          add(match[1], part.name || (generatedPart(part) && message.metadata?.image_gen_title) || undefined, true);
+        } else {
+          found.set(part.asset_pointer, { name: "Unsupported asset pointer" });
         }
       }
       if (typeof part === "string") {
@@ -48,9 +56,10 @@
       const message = raw?.message || raw;
       if (!message || parser.isHiddenMessage(raw)) continue;
       const role = message.author?.role || message.role;
-      const generated = role === "tool" && /^image_gen(?:\.|$)|^dalle(?:\.|$)/i.test(message.author?.name || "");
+      const generated = role === "tool";
+      const knownTool = /^image_gen(?:\.|$)|^dalle(?:\.|$)/i.test(message.author?.name || "");
       if (!generated && role !== "assistant" && role !== "user") continue;
-      const files = role === "user" && !includeUser ? [] : assets(message);
+      const files = role === "user" && !includeUser ? [] : assets(message, generated && !knownTool);
       const turn = !generated && parser.extractTurnsFromMessages([message])[0];
       if (turn || files.length) turns.push({ ...(turn || {role: generated ? "assistant" : role, text: ""}), files });
     }
@@ -124,7 +133,7 @@ ${entries.join("\n")}</html>`;
             seen.set(file.id, item);
             let data;
             try {
-              data = await getFile(file.id, file);
+              data = await getFile(file.id, file, turn.role);
             } catch (error) {
               check();
               item.status = error.status === 404 ? "missing" : "failed";
