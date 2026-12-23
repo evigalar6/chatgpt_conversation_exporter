@@ -70,6 +70,16 @@
     } catch { return null; }
   }
 
+  const attachmentWarning = "Saved with unavailable attachments";
+
+  function summary(rows) {
+    const count = status => rows.filter(row => row.status === status).length;
+    const parts = [count("saved") + " saved", count("unchanged") + " unchanged"];
+    if (count("partial")) parts.push(attachmentWarning + " (" + count("partial") + ")");
+    parts.push(count("failed") + " failed");
+    return parts.join(" · ");
+  }
+
   async function run({chats, folder, zip, options, exportChat, check, progress}) {
     const settings = JSON.stringify({schema:1, ...options});
     const results = [];
@@ -116,12 +126,12 @@
       const title = String(row.title || row.id).replace(/[\r\n\[\]<>\\]/g," ");
       const link = row.path ? `[${title}](${row.path}/conversation.${options.format})` : title;
       const detail = row.unavailable ? ` · ${row.unavailable} unavailable · [details](${row.path}/manifest.json)` : "";
-      return `- ${link} · ${row.status}${detail}`;
+      return `- ${link} · ${row.status === "partial" ? attachmentWarning : row.status}${detail}`;
     });
     await put("index.md", "# Orbit archive\n\n" + index.join("\n"));
     await put("manifest.json", JSON.stringify({schema:1,results}, null, 2));
     return results;
   }
 
-  globalThis.__orbitBackup = {inventory, run};
+  globalThis.__orbitBackup = {inventory, run, summary, attachmentWarning};
 })();
