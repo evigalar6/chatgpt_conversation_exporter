@@ -125,3 +125,17 @@ test("sandbox files retain the originating message and reject traversal", () => 
   assert.equal(turn.files[1].image,false);
   assert.equal(turn.files[2].id,undefined);
 });
+
+test("sediment uploads deduplicate and opaque tools expose only generated images", () => {
+  const pointer = id => ({content_type:"image_asset_pointer", asset_pointer:"sediment://" + id});
+  const user = {author:{role:"user"}, metadata:{attachments:[{id:"file_a",name:"a.webp"}]},
+    content:{parts:[pointer("file_a"),"hello"]}};
+  const tool = {author:{role:"tool",name:"opaque.tool"}, metadata:{image_gen_title:"Moon"},
+    content:{parts:["private",pointer("file_a"),{...pointer("file_b"),metadata:{dalle:{prompt:"private"}}}]}};
+  const turns = archiveTurns([user,tool],parser,false);
+  assert.deepEqual(turns.map(t=>[t.role,t.text,t.files.map(f=>f.id)]),
+    [["user","hello",[]],["assistant","",["file_b"]]]);
+  assert.equal(turns[1].files[0].name,"Moon");
+  const uploads = archiveTurns([user,tool],parser,true)[0].files;
+  assert.deepEqual(uploads.map(f=>[f.id,f.name]),[["file_a","a.webp"]]);
+});
