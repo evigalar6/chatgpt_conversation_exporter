@@ -24,9 +24,18 @@
         }
       }
       if (typeof part === "string") {
-        for (const match of part.matchAll(/\]\(sandbox:\/(?:mnt\/data|workspace\/scratch\/[^/\s]+)\/([^\s)]+)\)/g)) {
-          const name = match[1].split("?")[0].split("/").pop();
-          if (![...found.values()].some(file => file.name === name)) found.set(match[0], { name });
+        if (message.author?.role !== "assistant") continue;
+        for (const match of part.matchAll(/!?\[[^\]\n]*\]\(sandbox:(\/(?:mnt\/data|workspace\/scratch\/[\w-]+)\/[^\s)]+)\)/g)) {
+          const path = match[1];
+          const name = path.split("/").pop();
+          const messageId = message.id;
+          if (!/^[\w-]+$/.test(messageId || "") || /[\\?#]|%(?:2e|2f|5c|25)/i.test(path) ||
+              path.split("/").some(segment => segment === ".." || segment === ".")) {
+            found.set(match[0], {name});
+            continue;
+          }
+          const id = "sandbox:" + messageId + ":" + path;
+          found.set(id, {id, name, messageId, path, image:raster.test(name)});
         }
       }
     }
@@ -103,6 +112,7 @@ ${entries.join("\n")}</html>`;
     for (const [index, turn] of turns.entries()) {
       check();
       const links = [];
+      let content = turn.text;
       for (const file of turn.files || []) {
         progress(++done, total);
         let item = file.id && seen.get(file.id);
@@ -114,7 +124,7 @@ ${entries.join("\n")}</html>`;
             seen.set(file.id, item);
             let data;
             try {
-              data = await getFile(file.id);
+              data = await getFile(file.id, file);
             } catch (error) {
               check();
               item.status = error.status === 404 ? "missing" : "failed";
@@ -132,15 +142,22 @@ ${entries.join("\n")}</html>`;
         }
         item.messages.push(index + 1);
         const {path, name, image} = item;
-        if (!path) links.push(`[Attachment ${item.status} · ${name}]`);
+        if (path && file.path) {
+          const local = format === "html"
+            ? `<a href="${path}">${image && embed ? `<img loading="lazy" src="${path}" alt="${name}">` : name}</a>`
+            : format === "md" ? `${image && embed ? "!" : ""}[${name}](${path})` : path;
+          content = content.replace(/!?\[[^\]\n]*\]\(sandbox:([^\s)]+)\)/g,
+            (original, target) => target === file.path ? (format === "html" ? "" : local) : original);
+          if (format === "html") links.push(local);
+        } else if (!path) links.push(`[Attachment ${item.status} · ${name}]`);
         else if (format === "html") links.push(`<a href="${path}">${image && embed ? `<img loading="lazy" src="${path}" alt="${name}">` : name}</a>`);
         else if (format === "md") links.push(`${image && embed ? "!" : ""}[${name}](${path})`);
         else links.push(path);
       }
-      const raw = parser.formatTurn(turn, names.assistant, names.user, format !== "md");
+      const raw = parser.formatTurn({...turn, text:content}, names.assistant, names.user, format !== "md");
       if (format === "html") {
-        const heading = raw.slice(0, -turn.text.length - 1);
-        entries.push(`<article class="${turn.role}"><small>${escape(heading)}</small><section>${escape(turn.text)}</section>${links.join("<br>")}</article>`);
+        const heading = raw.slice(0, -content.length - 1);
+        entries.push(`<article class="${turn.role}"><small>${escape(heading)}</small><section>${escape(content)}</section>${links.join("<br>")}</article>`);
       } else entries.push([raw,...links].join("\n\n"));
       if (index % 200 === 199) await new Promise(resolve => setTimeout(resolve, 0));
     }

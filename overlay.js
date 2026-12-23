@@ -186,8 +186,13 @@
         : await parser.extractTurnsAsync({messages:chat.messages}, () => isOperationCurrent(operation));
       if (!turns.length) throw Object.assign(Error("No supported turns found."), {chatFailure:true});
       title = chat.title || id;
-      async function getFile(fileId) {
-        const info = await request("/backend-api/files/" + encodeURIComponent(fileId) + "/download");
+      async function getFile(fileId, file) {
+        const query = file.path && new URLSearchParams({
+          download_intent: String(!file.image), message_id: file.messageId, sandbox_path: file.path
+        });
+        const info = query
+          ? await request("/backend-api/conversation/" + encodeURIComponent(id) + "/interpreter/download?" + query)
+          : await request("/backend-api/files/" + encodeURIComponent(fileId) + "/download");
         if (!info.download_url) throw Error("Missing file URL.");
         const url = new URL(info.download_url, location.origin);
         if (url.protocol !== "https:" || !(url.origin === location.origin ||
@@ -209,7 +214,15 @@
           }
           parts.push(value);
         }
-        return {type, bytes:new Uint8Array(await new Blob(parts).arrayBuffer())};
+        const bytes = new Uint8Array(await new Blob(parts).arrayBuffer());
+        if (!bytes.length) throw Error("Empty download.");
+        const png = [137,80,78,71,13,10,26,10].every((value, i) => bytes[i] === value);
+        const jpeg = bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+        const webp = String.fromCharCode(...bytes.slice(0,4)) === "RIFF" &&
+          String.fromCharCode(...bytes.slice(8,12)) === "WEBP";
+        const detected = png ? "image/png" : jpeg ? "image/jpeg" : webp ? "image/webp" : type;
+        if (file.image && !detected.startsWith("image/")) throw Error("Invalid image.");
+        return {type:detected, bytes};
       }
       const result = await archive.build({...options, title, turns, parser, put, getFile, check,
         progress:(n,total) => setStatus(label + " · Attachment " + n + "/" + total)});

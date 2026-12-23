@@ -7,14 +7,14 @@
 
 ## Archive preview · 1.3.0
 
-See the [roadmap](ROADMAP.md). The archive adapters have been exercised with synthetic responses only. Keep your original conversations. An empty missing-file count only covers references the parser recognized.
+See the [roadmap](ROADMAP.md). The archive adapters have been exercised with synthetic responses and a locally replayed workspace PNG. Keep your original conversations. An empty missing-file count only covers references the parser recognized.
 
 - **Preview** shows current chat text without fetching files. HTML uses an offline, script-free reader with escaped message text. Markdown syntax inside messages remains literal.
 - **With attachments** creates a ZIP with a conversation document, manifest.json and local files. Assistant assets are selected by default. **Include user attachments** also fetches uploads. This filter does not redact chat text. Disable embedding to use links instead of inline images. Extract the entire folder before reading.
 - **All project chats** appears on recognized project conversation URLs. It requests a paginated inventory, then fetches each chat sequentially. Check index.md and manifest.json for failures. This experimental route may differ on your account. Project knowledge files are outside this scope.
 - **Incremental folder backup** requires a browser directory picker. Choose a dedicated trusted folder. Orbit creates an Orbit-ID folder, replaces its generated indexes and latest.json and keeps old snapshots. Reuse requires a matching update marker, settings and verified local hashes. Single-chat sync still fetches chat metadata and text. Missing markers force a new snapshot. Partial snapshots do not advance latest.json.
 - **Stream ZIP to disk** uses a save picker where available. Limits are 256 MB for in-memory ZIPs, 4 GB for streamed ZIPs, 65,534 entries and 128 MB per asset. Each attachment is buffered individually. Folder mode bypasses ZIP limits.
-- Attachment resolution currently tries file-service IDs and metadata attachments. Unsupported pointers, sandbox-only links, expired downloads and cross-origin restrictions can prevent recovery. Library and image-tool variants need real fixtures. No permanent host permissions were added.
+- Attachment resolution currently tries file-service IDs and metadata attachments. Assistant workspace and /mnt/data links use the conversation interpreter download route. Unsupported pointers, expired downloads and cross-origin restrictions can prevent recovery. Library and image-tool variants need real fixtures. No permanent host permissions were added.
 
 ZIP writer uses the local MIT-licensed fflate 0.8.4 Zip and ZipPassThrough exports bundled with esbuild 0.28.2. See vendor/fflate.LICENSE.
 

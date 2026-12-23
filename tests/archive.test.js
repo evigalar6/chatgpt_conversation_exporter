@@ -113,3 +113,15 @@ test("project cursor can be present without has_more and ends at null", async ()
   assert.equal(chats.length,2);
   assert.equal(new URL(requests[1],"https://example.org").searchParams.get("cursor"),"next+page=");
 });
+
+test("sandbox files retain the originating message and reject traversal", () => {
+  const message = {id:"demo-1",author:{role:"assistant"},content:{parts:[
+    "![image](sandbox:/workspace/scratch/sample/shot.png) [file](sandbox:/mnt/data/result.zip) [invalid](sandbox:/mnt/data/../secret)"
+  ]}};
+  const [turn] = archiveTurns([message],parser,false);
+  assert.equal(turn.files[0].messageId,"demo-1");
+  assert.equal(turn.files[0].path,"/workspace/scratch/sample/shot.png");
+  assert.equal(turn.files[0].image,true);
+  assert.equal(turn.files[1].image,false);
+  assert.equal(turn.files[2].id,undefined);
+});

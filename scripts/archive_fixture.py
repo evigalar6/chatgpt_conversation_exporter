@@ -12,13 +12,19 @@ with sync_playwright() as pw:
         if '/g/g-p-' in url:r.fulfill(content_type='text/html',body='<title>test</title>')
         elif '/session' in url:r.fulfill(json={'accessToken':'fake'})
         elif '/gizmos/' in url:r.fulfill(json={'items':[{'id':'a','update_time':123},{'id':'b','update_time':123}],'has_more':False})
+        elif '/interpreter/download?' in url:
+            from urllib.parse import parse_qs, urlsplit
+            q = parse_qs(urlsplit(url).query)
+            assert q == {'message_id':['3'], 'sandbox_path':['/workspace/scratch/demo/sample.png'], 'download_intent':['false']}
+            r.fulfill(json={'download_url':'https://chatgpt.com/binary?sig=SECRET'})
+        elif '/binary?' in url:r.fulfill(content_type='application/octet-stream',body=Path('icons/icon48.png').read_bytes())
         elif '/files/' in url:r.fulfill(json={'download_url':'https://chatgpt.com/image?signature=SECRET'})
         elif '/image?' in url:r.fulfill(content_type='image/png',body=Path('icons/icon32.png').read_bytes())
         elif '/messages' in url:r.fulfill(json={'messages':[]})
         else:r.fulfill(json={'title':'Тест <script>', 'update_time':123, 'messages':[
                 {'id':'1','author':{'role':'user'},'content':{'parts':['hello']},'metadata':{'attachments':[{'id':'file-user','name':'user.png'}]}},
                 {'id':'2','author':{'role':'assistant'},'content':{'content_type':'multimodal_text','parts':[{'asset_pointer':'file-service://file-ai'}]}},
-                {'id':'3','author':{'role':'assistant'},'content':{'parts':['<script>alert(1)</script>']}}]})
+                {'id':'3','author':{'role':'assistant'},'content':{'parts':['<script>alert(1)</script> ![preview](sandbox:/workspace/scratch/demo/sample.png)']}}]})
     p.route('**/*',fixture)
     p.goto('https://chatgpt.com/g/g-p-abc-test/c/a')
     for f in ['vendor/zip','archive','backup','parser','api','console-ui','overlay']:p.add_script_tag(path=f+'.js')
@@ -37,8 +43,10 @@ with sync_playwright() as pw:
         if project:p.check('#ce-project')
         with zipfile.ZipFile(save()) as z:
             print(z.namelist())
+            assert z.read(next(n for n in z.namelist() if n.endswith("_sample.png"))) == Path("icons/icon48.png").read_bytes()
+            assert b"sandbox:" not in z.read(("chat-a/" if project else "")+"conversation.html")
             assert z.testzip()==None
-            assert len([n for n in z.namelist() if n.endswith('.png')])==(1+users)*(1+project)
+            assert len([n for n in z.namelist() if n.endswith('.png')])==(2+users)*(1+project)
             assert all(b'SECRET' not in z.read(n) for n in z.namelist())
             assert b'<img' in z.read(('chat-a/' if project else '')+'conversation.html')
     p.evaluate('''() => {
