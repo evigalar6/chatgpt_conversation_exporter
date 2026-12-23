@@ -7,7 +7,7 @@
 
 ## Orbit Archives · v1.3.1
 
-[Download the latest release](https://github.com/evigalar6/chatgpt_conversation_exporter/releases/latest) · [Roadmap](ROADMAP.md)
+[Download ZIP from main](https://github.com/evigalar6/chatgpt_conversation_exporter/archive/refs/heads/main.zip) · [Install](#install) · [Update](#update) · [Roadmap](ROADMAP.md)
 
 Choose **MD**, **TXT** or **HTML**. Preview shows the current conversation as text. HTML opens offline with local images and displays Markdown syntax as plain text.
 
@@ -62,25 +62,29 @@ ZIP writer uses the local MIT-licensed fflate 0.8.4 Zip and ZipPassThrough expor
 
 This repository contains an unpacked Chrome extension. There is no build step.
 
-### Option A: download the ZIP
+### Download the current version
 
-1. Open [Releases](https://github.com/evigalar6/chatgpt_conversation_exporter/releases) and download the latest ZIP. The GitHub source ZIP also works.
-2. Extract the downloaded archive to a permanent folder. Chrome needs that folder to remain available.
-3. Open `chrome://extensions` in Chrome.
-4. Turn on **Developer mode** in the top-right corner.
-5. Select **Load unpacked**.
-6. Choose the extracted folder containing `manifest.json`.
-7. Optional: pin **ChatGPT Conversation Exporter** from Chrome's Extensions menu.
+1. Open the [repository on `main`](https://github.com/evigalar6/chatgpt_conversation_exporter/tree/main) and select **Code → Download ZIP**, or [download the same ZIP directly](https://github.com/evigalar6/chatgpt_conversation_exporter/archive/refs/heads/main.zip).
+2. Extract the ZIP to a permanent location. Chrome needs the extracted folder to stay in place.
+3. Open `chrome://extensions` in Chrome or `edge://extensions` in Microsoft Edge.
+4. Enable **Developer mode** and select **Load unpacked**.
+5. Choose the folder that contains `manifest.json`, usually `chatgpt_conversation_exporter-main` inside the extracted folder.
+6. Optionally, pin **ChatGPT Conversation Exporter** from the Extensions menu.
 
-### Option B: clone with Git
+### Clone with Git
+
+If you prefer Git, clone the repository and follow steps 3–6 above using the cloned `chatgpt_conversation_exporter` folder.
 
 ```bash
-git clone https://github.com/evigalar6/chatgpt_conversation_exporter.git
+git clone --branch main https://github.com/evigalar6/chatgpt_conversation_exporter.git
 ```
 
-Then open `chrome://extensions`, enable **Developer mode**, select **Load unpacked**, and choose the cloned `chatgpt_conversation_exporter` folder.
+## Update
 
-The same unpacked-extension flow also works in Chromium-based Microsoft Edge at `edge://extensions`.
+- **ZIP installation** — Download a fresh ZIP from `main`, extract it, and replace the extension files in the folder you originally loaded. Keep `manifest.json` at the same path.
+- **Git installation** — Run `git pull --ff-only` in the cloned folder on `main`.
+
+Then open your browser’s extensions page, click **Reload** on the exporter, and refresh any open ChatGPT tabs.
 
 ## Use
 
