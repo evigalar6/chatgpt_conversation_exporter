@@ -147,7 +147,7 @@
     };
     const project = field("project").checked && projectId();
     const options = {
-      imageAdapter:field("files").checked ? 2 : undefined,
+      imageAdapter:field("files").checked ? 3 : undefined,
       format:getSelectedFormat(), files:field("files").checked,
       users:field("files").checked && field("users").checked,
       group:field("group").checked, embed:field("embed").checked,
@@ -174,7 +174,16 @@
           throw Object.assign(Error("Archive API returned HTTP " + response.status), {status:response.status});
         }
         setStatus("Service busy. Retrying…");
-        await new Promise(resolve => setTimeout(resolve, Math.max(500, delay)));
+        check();
+        await new Promise(resolve => {
+          const timer = setTimeout(done, Math.max(500, delay));
+          function done() {
+            clearTimeout(timer);
+            signal.removeEventListener("abort", done);
+            resolve();
+          }
+          signal.addEventListener("abort", done, {once:true});
+        });
       }
     }
 
@@ -267,10 +276,11 @@
     try {
       check();
       const zip = !folder && archive.zipWriter(stream, check);
-      let message;
+      let message, failed = false;
       if (project || folder) {
         const rows = await backup.run({chats, folder, zip, options, check, exportChat,
           progress:(n,total) => { label = "Chat " + n + "/" + total; attachment = ""; report(true); }});
+        failed = rows.some(row => row.status === "failed");
         message = backup.summary(rows);
       } else {
         const result = await exportChat(conversationId, zip.put);
@@ -283,7 +293,7 @@
         check();
         if (blob) downloadBlob(blob, project || title, "zip");
       }
-      setStatus(message + (unavailable ? " · " + unavailable + (unavailable === 1 ? " file unavailable" : " files unavailable") + ". See manifest.json." : ""), !!unavailable);
+      setStatus(message + (unavailable ? " · " + unavailable + (unavailable === 1 ? " file unavailable" : " files unavailable") + ". See manifest.json." : ""), failed || !!unavailable);
     } catch (error) {
       if (stream) await stream.abort().catch(() => {});
       throw error;
@@ -315,13 +325,13 @@
     cancelOperation();
     field("project").checked = false;
     field("users").checked = false;
-    updateOptions();
     assistantInput.value = "";
     userInput.value = "";
     const markdownFormat = root.querySelector('#ce-format-md');
     if (markdownFormat) {
       markdownFormat.checked = true;
     }
+    updateOptions();
     previewOutput.value = "";
     setStatus(message);
     debugOutput.textContent = "Waiting for preview.";
@@ -360,9 +370,9 @@
     }
     const truncated = text.length > previewCharacterLimit;
     previewOutput.value = truncated
-      ? `${text.slice(0, previewCharacterLimit)}\n\n[Preview shortened. Export downloads the complete conversation.]`
+      ? `${text.slice(0, previewCharacterLimit)}\n\n[Preview shortened. The saved file includes all loaded text.]`
       : text;
-    return truncated ? " Preview shortened; export includes all messages." : "";
+    return truncated ? " Preview shortened." : "";
   }
 
   function yieldToBrowser() {
@@ -723,7 +733,12 @@
       }
     }
 
-    const uniqueCandidates = Array.from(new Set(candidates)).filter((element) => {
+    const candidateSet = new Set(candidates);
+    const uniqueCandidates = [...candidateSet].filter((element) => {
+      // A single visible turn may match both its wrapper and a nested article.
+      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        if (candidateSet.has(parent)) return false;
+      }
       const role =
         element.getAttribute("data-message-author-role") ||
         element.querySelector("[data-message-author-role]")?.getAttribute("data-message-author-role") ||
@@ -838,8 +853,7 @@
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Session fetch failed (${response.status}): ${errorText}`);
+      throw new Error(`Session fetch failed (HTTP ${response.status}).`);
     }
 
     const session = await response.json();
@@ -911,11 +925,14 @@
         return fetchConversationBatch(path, batchHeaders, beforeMessageId);
       }
       if (!response.ok) {
-        const errorText = await response.text();
         const label = beforeMessageId ? "Conversation page" : "Chat";
-        throw new Error(`${label} fetch failed (${response.status}): ${errorText}`);
+        throw new Error(`${label} fetch failed (HTTP ${response.status}).`);
       }
-      return response.json();
+      const payload = await response.json();
+      const responseId = payload?.conversation_id ?? payload?.conversationId ??
+        (beforeMessageId ? undefined : payload?.id);
+      if (responseId && responseId !== conversationId) throw Error("Unexpected conversation ID.");
+      return payload;
     }
 
     const initialConversation = await fetchConversationBatch(targetPath, headers);
@@ -1128,7 +1145,9 @@
       if (download) {
         downloadText(formattedText, parsedJson?.title || getConversationTitle());
       }
-      setStatus(`${download ? "Export started" : "Preview updated"} from ${source}.${previewNote}`);
+      const fallback = source !== "backend-api";
+      const warning = fallback ? " Fallback may omit older messages. Check the first turn." : "";
+      setStatus(`${download ? "Export started" : "Preview updated"} from ${source}.${warning}${previewNote}`, fallback);
     } catch (error) {
       if (!isOperationCurrent(operation)) {
         return;
