@@ -40,7 +40,10 @@ with sync_playwright() as pw:
     p.check('#ce-files')
     for users,project in [(False,False),(True,False),(True,True)]:
         if users:p.check('#ce-users')
-        if project:p.check('#ce-project')
+        if project:
+            p.check('#ce-project')
+            p.click('#ce-advanced summary')
+            p.select_option('#ce-mode','memory')
         with zipfile.ZipFile(save()) as z:
             print(z.namelist())
             assert z.read(next(n for n in z.namelist() if n.endswith("_sample.png"))) == Path("icons/icon48.png").read_bytes()
@@ -53,14 +56,32 @@ with sync_playwright() as pw:
             window.showDirectoryPicker=()=>navigator.storage.getDirectory();
             window.showSaveFilePicker=async()=> (await navigator.storage.getDirectory()).getFileHandle("stream.zip",{create:true});
     }''')
-    p.check('#ce-stream')
+    p.select_option('#ce-mode','auto')
     p.click('#ce-export')
     p.wait_for_function("document.querySelector('#convo-exporter-overlay').shadowRoot.querySelector('#ce-export').disabled===false")
     import io
     data=p.evaluate('''async()=>Array.from(new Uint8Array(await (await (await (await navigator.storage.getDirectory()).getFileHandle("stream.zip")).getFile()).arrayBuffer()))''')
     with zipfile.ZipFile(io.BytesIO(bytes(data))) as z:
         assert z.testzip()==None and "index.md" in z.namelist()
+    p.evaluate("""() => {
+        window.showSaveFilePicker=async()=>{throw new DOMException("Cancelled","AbortError")};
+    }""")
+    p.click('#ce-export')
+    p.get_by_text('Export cancelled.',exact=True).wait_for()
+    p.evaluate("""() => {
+        window.showSaveFilePicker=async()=>({createWritable:async()=>({
+            write:async()=>{throw Error("Disk full")},
+            abort:async()=>{window.aborted=true}
+        })});
+    }""")
+    p.click('#ce-export')
+    p.get_by_text('Disk full',exact=True).wait_for()
+    assert p.evaluate('window.aborted')
+    p.evaluate("window.showSaveFilePicker = undefined")
+    with zipfile.ZipFile(save()) as z:
+        assert z.testzip() is None and "index.md" in z.namelist()
     p.check('#ce-sync')
+    assert p.is_hidden('#ce-advanced')
     for expected in ["2 saved","2 unchanged"]:
         p.click('#ce-export')
         p.wait_for_function("document.querySelector('#convo-exporter-overlay').shadowRoot.querySelector('#ce-export').disabled===false")
