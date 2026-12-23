@@ -69,7 +69,17 @@
       </div>
       <label id="ce-project-row" hidden><input type="checkbox" id="ce-project"> All project chats · beta</label>
       <label id="ce-sync-row" hidden><input type="checkbox" id="ce-sync"> Incremental folder backup · beta</label>
-      <label id="ce-stream-row" hidden><input type="checkbox" id="ce-stream"> Stream ZIP to disk</label>
+      <details id="ce-advanced" hidden>
+        <summary>Advanced settings</summary>
+        <label>ZIP output
+          <select id="ce-mode" aria-describedby="ce-hint">
+            <option value="auto">Auto</option>
+            <option value="memory">In-memory ZIP</option>
+            <option value="stream" id="ce-stream-option">Stream to disk</option>
+          </select>
+        </label>
+        <small id="ce-hint"></small>
+      </details>
     </div>
     <div class="row actions">
       <button id="ce-preview" type="button"><b aria-hidden="true">B</b>Preview</button>
@@ -95,7 +105,7 @@
   const previewOutput = root.querySelector("#ce-preview-output");
   const statusOutput = root.querySelector("#ce-status");
   const debugOutput = root.querySelector("#ce-debug");
-  const controls = root.querySelectorAll("input, #ce-preview, #ce-export");
+  const controls = root.querySelectorAll("input, select, #ce-preview, #ce-export");
   let activeConversationId = getConversationId();
   let activeOperationId = 0;
   let activeController = null;
@@ -106,13 +116,25 @@
   const backup = globalThis.__orbitBackup;
   const field = key => root.querySelector("#ce-" + key);
   const projectId = () => location.pathname.match(/\/g\/(g-p-[a-f0-9]+)(?:-[^/]+)?\/c\//i)?.[1];
+  function outputMode() {
+    return archive.outputMode({
+      sync:field("sync").checked, project:field("project").checked && !!projectId(),
+      files:field("files").checked, mode:field("mode").value,
+      canStream:typeof window.showSaveFilePicker === "function"
+    });
+  }
   function updateOptions() {
     field("embed").parentElement.hidden = getSelectedFormat() === "txt";
     field("options").hidden = !field("files").checked;
     field("project-row").hidden = !projectId();
     field("sync-row").hidden = !window.showDirectoryPicker;
-    field("stream-row").hidden = !window.showSaveFilePicker || field("sync").checked ||
-      !(field("files").checked || field("project").checked);
+    const canStream = typeof window.showSaveFilePicker === "function";
+    field("stream-option").disabled = !canStream;
+    if (!canStream && field("mode").value === "stream") field("mode").value = "auto";
+    const mode = outputMode();
+    field("advanced").hidden = mode === "document" || mode === "folder";
+    field("hint").textContent = mode === "stream" ? "Choose a ZIP location · 4 GB max"
+      : canStream ? "In memory · 256 MB max" : "In memory · 256 MB max · Disk picker unavailable";
     field("export").lastChild.textContent = field("sync").checked ? "Sync" : "Export";
   }
   root.addEventListener("change", updateOptions);
@@ -131,9 +153,9 @@
       group:field("group").checked, embed:field("embed").checked,
       names:{assistant:assistantInput.value.trim() || "Assistant", user:userInput.value.trim() || "User"}
     };
-    const sync = field("sync").checked;
-    const destination = sync ? await window.showDirectoryPicker({mode:"readwrite"}) : null;
-    const handle = !sync && field("stream").checked && !field("stream-row").hidden
+    const mode = outputMode();
+    const destination = mode === "folder" ? await window.showDirectoryPicker({mode:"readwrite"}) : null;
+    const handle = mode === "stream"
       ? await window.showSaveFilePicker({suggestedName:"Orbit.zip"}) : null;
     check();
     const {accessToken, accountId} = await getAuthContext(signal);
@@ -168,7 +190,14 @@
     check();
     const folder = destination && await destination.getDirectoryHandle("Orbit-" + (project || conversationId), {create:true});
     const stream = handle && await handle.createWritable();
-    const zip = !folder && archive.zipWriter(stream);
+    let received = 0, lastUpdate = -Infinity, attachment = "";
+    function report(force) {
+      check();
+      const now = performance.now();
+      if (!force && now - lastUpdate < 120) return;
+      lastUpdate = now;
+      setStatus([label, attachment, (received / 1e6).toFixed(1) + " MB received"].filter(Boolean).join(" · "));
+    }
     let label = "", title = "Orbit", unavailable = 0;
 
     async function exportChat(id, put) {
@@ -204,13 +233,20 @@
           const {done,value} = await reader.read();
           if (done) break;
           length += value.length;
+          received += value.length;
+          report(false);
           if (length > 128_000_000) {
             await reader.cancel();
             throw Error("Asset too large.");
           }
           parts.push(value);
         }
-        const bytes = new Uint8Array(await new Blob(parts).arrayBuffer());
+        const bytes = new Uint8Array(length);
+        let offset = 0;
+        for (const part of parts) {
+          bytes.set(part, offset);
+          offset += part.length;
+        }
         if (!bytes.length) throw Error("Empty download.");
         const png = [137,80,78,71,13,10,26,10].every((value, i) => bytes[i] === value);
         const jpeg = bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
@@ -221,7 +257,7 @@
         return {type:detected, bytes};
       }
       const result = await archive.build({...options, title, turns, parser, put, getFile, check,
-        progress:(n,total) => setStatus(label + " · Attachment " + n + "/" + total)});
+        progress:(n,total) => { attachment = "Attachment " + n + "/" + total; report(true); }});
       check();
       if (!project) updatePreview(result.text);
       unavailable += result.manifest.unavailable;
@@ -229,10 +265,12 @@
     }
 
     try {
+      check();
+      const zip = !folder && archive.zipWriter(stream, check);
       let message;
       if (project || folder) {
         const rows = await backup.run({chats, folder, zip, options, check, exportChat,
-          progress:(n,total) => { label = "Chat " + n + "/" + total; setStatus(label); }});
+          progress:(n,total) => { label = "Chat " + n + "/" + total; attachment = ""; report(true); }});
         message = backup.summary(rows);
       } else {
         const result = await exportChat(conversationId, zip.put);
@@ -1066,7 +1104,7 @@
   async function runExport(download) {
     const operation = startOperation(download ? "Exporting current chat..." : "Loading preview...");
     try {
-      if (download && ["files","sync","project"].some(key => field(key).checked)) {
+      if (download && outputMode() !== "document") {
         await exportArchive(operation);
         return;
       }
