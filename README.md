@@ -5,7 +5,7 @@
   <img src="docs/Orbit.png" width="410" alt="Orbit exporter panel with a pixel astronaut, speaker names, MD and TXT options, and preview and export buttons">
 </div>
 
-## Orbit Archives · v1.3.0
+## Orbit Archives · v1.3.1
 
 [Download the latest release](https://github.com/evigalar6/chatgpt_conversation_exporter/releases/latest) · [Roadmap](ROADMAP.md)
 
@@ -15,7 +15,21 @@ Choose **MD**, **TXT** or **HTML**. Preview shows the current conversation as te
 - **Embed local images** shows images inline in HTML and Markdown. **Group by type** separates images from other files under each speaker. Extract the whole ZIP before opening the conversation.
 - **All project chats** (beta) exports chats one at a time from a project conversation. Open `index.md` to find a chat or inspect its report. Files attached only to the project are outside the export.
 - **Incremental folder backup** (beta) writes snapshots to a dedicated folder. Choose the same folder and settings next time. Orbit verifies timestamps and file hashes before reusing a snapshot. It keeps previous snapshots and updates the indexes. A snapshot with unavailable attachments leaves the last complete snapshot in place so the next sync retries.
-- **Stream ZIP to disk** uses a save picker when available. The limits are 256 MB in memory, 4 GB streamed, 65,534 ZIP entries and 128 MB per attachment. Folder backups avoid the ZIP limits.
+
+### Choosing ZIP output
+
+Leave Advanced settings → ZIP output on Auto for everyday use.
+
+| Export | Auto behavior |
+| --- | --- |
+| One chat without attachments | Download the selected document directly |
+| One chat with attachments | Build a ZIP in memory (256 MB max) |
+| All project chats | Ask where to stream the ZIP (4 GB max). Use memory if the browser lacks the save picker. |
+| Incremental backup | Write directly to a folder, independent of ZIP settings |
+
+Choose Stream to disk for a large single chat, or In-memory ZIP to skip the save dialog for small projects. Canceling the picker stops the export. If a disk write fails, Orbit does not restart the export in memory.
+
+The progress counter shows attachment data received across chats, including partial transfers. Each attachment is buffered individually up to 128 MB. Disk writes use blocks of at most 1 MiB. ZIP sizes include file headers and the directory. For more than 65,534 entries or 4 GB, use folder backup. ZIP64 is not supported.
 
 ### Reading the export report
 
