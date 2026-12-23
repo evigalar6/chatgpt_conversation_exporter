@@ -188,25 +188,8 @@
       if (!turns.length) throw Object.assign(Error("No supported turns found."), {chatFailure:true});
       title = chat.title || id;
       async function getFile(fileId, file, turnRole) {
-        const query = file.path && new URLSearchParams({
-          download_intent: String(!file.image), message_id: file.messageId, sandbox_path: file.path
-        });
-        const imageQuery = new URLSearchParams();
-        if (file.image && !query) {
-          if (turnRole !== "user") imageQuery.set("conversation_id", id);
-          imageQuery.set("download_intent", "false");
-          if (turnRole === "user" && (chat.gizmo_id || project)) {
-            imageQuery.set("gizmo_id", chat.gizmo_id || project);
-          }
-          imageQuery.set("inline", "true");
-          if (turnRole !== "user") imageQuery.set("include_library_file_state", "true");
-        }
-        const info = query
-          ? await request("/backend-api/conversation/" + encodeURIComponent(id) + "/interpreter/download?" + query)
-          : file.image
-          ? await request("/backend-api/files/download/" + encodeURIComponent(fileId) + "?" + imageQuery)
-          : await request("/backend-api/files/" + encodeURIComponent(fileId) + "/download");
-        if (!info.download_url) throw Error("Missing file URL.");
+        const routes = archive.downloadRoutes(file, turnRole, id, chat.gizmo_id || project);
+        const info = await archive.resolveFile(routes, request, check);
         const url = new URL(info.download_url, location.origin);
         if (url.protocol !== "https:" || !(url.origin === location.origin ||
           /\.(oaiusercontent\.com|blob\.core\.windows\.net)$/.test(url.hostname))) throw Error("Unknown file host.");
@@ -263,7 +246,7 @@
         check();
         if (blob) downloadBlob(blob, project || title, "zip");
       }
-      setStatus(message + (options.files ? " · " + unavailable + " known missing. Check archive." : ""), !!unavailable);
+      setStatus(message + (unavailable ? " · " + unavailable + " attachments unavailable. See manifest.json." : ""), !!unavailable);
     } catch (error) {
       if (stream) await stream.abort().catch(() => {});
       throw error;
