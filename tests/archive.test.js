@@ -185,3 +185,34 @@ test("summary separates saved chat warnings from failures", () => {
   assert.equal(summary(rows),"1 saved · 1 unchanged · Saved with unavailable attachments (2) · 1 failed");
   assert.equal(summary(rows.slice(0,2)),"1 saved · 1 unchanged · 0 failed");
 });
+
+const {outputMode, zipWriter} = globalThis.__orbitArchive;
+const source = require("node:fs").readFileSync(require.resolve("../vendor/zip.js"), "utf8");
+globalThis.__orbitZip = require("node:vm").runInNewContext(source + ";__orbitZip", {Uint8Array, Uint32Array, TextEncoder});
+
+test("Auto chooses output from scope, picker support and folder preference", () => {
+  const auto = {mode:"auto", canStream:true};
+  assert.equal(outputMode(auto), "document");
+  assert.equal(outputMode({...auto, files:true}), "memory");
+  assert.equal(outputMode({...auto, project:true}), "stream");
+  assert.equal(outputMode({...auto, project:true, canStream:false}), "memory");
+  assert.equal(outputMode({...auto, project:true, mode:"memory"}), "memory");
+  assert.equal(outputMode({...auto, files:true, mode:"stream"}), "stream");
+  assert.equal(outputMode({...auto, project:true, sync:true}), "folder");
+});
+
+test("disk writes are bounded and cancellation stops the current entry", async () => {
+  let stopped = false, blocks = 0;
+  const writer = zipWriter({
+    async write(chunk) {
+      assert.ok(chunk.length <= 1024 * 1024);
+      if (chunk.length === 1024 * 1024) {
+        blocks++;
+        stopped = true;
+      }
+    }
+  }, () => { if (stopped) throw Error("cancelled"); });
+  await assert.rejects(writer.put("large.bin", new Uint8Array(3 * 1024 * 1024)), /cancelled/);
+  assert.equal(blocks, 1);
+  await assert.rejects(writer.finish(), /cancelled/);
+});
