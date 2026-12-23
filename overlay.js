@@ -125,6 +125,7 @@
     };
     const project = field("project").checked && projectId();
     const options = {
+      imageAdapter:field("files").checked ? 2 : undefined,
       format:getSelectedFormat(), files:field("files").checked,
       users:field("files").checked && field("users").checked,
       group:field("group").checked, embed:field("embed").checked,
@@ -186,12 +187,24 @@
         : await parser.extractTurnsAsync({messages:chat.messages}, () => isOperationCurrent(operation));
       if (!turns.length) throw Object.assign(Error("No supported turns found."), {chatFailure:true});
       title = chat.title || id;
-      async function getFile(fileId, file) {
+      async function getFile(fileId, file, turnRole) {
         const query = file.path && new URLSearchParams({
           download_intent: String(!file.image), message_id: file.messageId, sandbox_path: file.path
         });
+        const imageQuery = new URLSearchParams();
+        if (file.image && !query) {
+          if (turnRole !== "user") imageQuery.set("conversation_id", id);
+          imageQuery.set("download_intent", "false");
+          if (turnRole === "user" && (chat.gizmo_id || project)) {
+            imageQuery.set("gizmo_id", chat.gizmo_id || project);
+          }
+          imageQuery.set("inline", "true");
+          if (turnRole !== "user") imageQuery.set("include_library_file_state", "true");
+        }
         const info = query
           ? await request("/backend-api/conversation/" + encodeURIComponent(id) + "/interpreter/download?" + query)
+          : file.image
+          ? await request("/backend-api/files/download/" + encodeURIComponent(fileId) + "?" + imageQuery)
           : await request("/backend-api/files/" + encodeURIComponent(fileId) + "/download");
         if (!info.download_url) throw Error("Missing file URL.");
         const url = new URL(info.download_url, location.origin);
