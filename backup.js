@@ -7,7 +7,7 @@
     for (let page = 0; page < 500; page++) {
       if (cursors.has(cursor)) throw Error("Project pagination stalled.");
       cursors.add(cursor);
-      const query = new URLSearchParams({limit:"50"});
+      const query = new URLSearchParams({limit:"5", owned_only:"false", include_local_thread_placeholders:"true"});
       if (cursor) query.set("cursor", cursor);
       const response = await request(`/backend-api/gizmos/${project}/conversations?${query}`);
       const items = response.items || response.conversations;
@@ -16,10 +16,11 @@
         if (!valid(chat.id) || (chat.gizmo_id && chat.gizmo_id !== project)) throw Error("Project membership mismatch.");
         chats.set(chat.id, {id:chat.id, updated:chat.update_time || null});
       }
-      cursor = response.next_cursor || (response.has_more && response.cursor);
+      cursor = response.next_cursor ?? response.cursor;
+      if (cursor && typeof cursor !== "string") throw Error("Invalid project cursor.");
       if (!cursor) {
         if (response.has_more || response.total > chats.size ||
-            (response.has_more !== false && response.total !== chats.size && response.next_cursor !== null)) {
+            (response.has_more !== false && response.total !== chats.size && response.next_cursor !== null && response.cursor !== null)) {
           throw Error("Could not confirm the last project page.");
         }
         return [...chats.values()];

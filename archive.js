@@ -24,7 +24,7 @@
         }
       }
       if (typeof part === "string") {
-        for (const match of part.matchAll(/sandbox:\/mnt\/data\/([^\s)]+)/g)) {
+        for (const match of part.matchAll(/\]\(sandbox:\/(?:mnt\/data|workspace\/scratch\/[^/\s]+)\/([^\s)]+)\)/g)) {
           const name = match[1].split("?")[0].split("/").pop();
           if (![...found.values()].some(file => file.name === name)) found.set(match[0], { name });
         }

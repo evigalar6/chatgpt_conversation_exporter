@@ -98,3 +98,18 @@ test("attachment extraction prefers active mapping over a larger alternate array
     messages:[selected,message("assistant","discarded")]
   }),[selected]);
 });
+
+test("workspace links are reported without inventing download IDs", () => {
+  const turns = archiveTurns([{author:{role:"assistant"},content:{parts:[
+    "![preview](sandbox:/workspace/scratch/demo/docs/sample.png) [zip](sandbox:/mnt/data/sample.zip)"
+  ]}}],parser,false);
+  assert.deepEqual(turns[0].files,[{name:"sample.png"},{name:"sample.zip"}]);
+});
+
+test("project cursor can be present without has_more and ends at null", async () => {
+  const requests = [];
+  const pages = [{items:[{id:"a"}],cursor:"next+page="},{items:[{id:"b"}],cursor:null}];
+  const chats = await inventory("g-p-x", async path => {requests.push(path); return pages.shift();});
+  assert.equal(chats.length,2);
+  assert.equal(new URL(requests[1],"https://example.org").searchParams.get("cursor"),"next+page=");
+});
