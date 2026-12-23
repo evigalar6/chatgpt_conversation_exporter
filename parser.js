@@ -426,6 +426,7 @@ function sanitizeFilenamePart(value, fallback) {
 }
 
 globalThis.__conversationExporterParser = Object.freeze({
+  isHiddenMessage, extractTurnsFromMessages, formatTurn,
   extractTurnsAsync,
   formatTurnsAsync,
   parseConversationJson,

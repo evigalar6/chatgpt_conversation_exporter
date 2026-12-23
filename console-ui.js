@@ -85,6 +85,11 @@
     .console:focus {outline:none}
     :focus-visible,.format input:focus-visible+label {outline:3px solid #ffe599;outline-offset:2px}
     #ce-close {flex:none;padding:0;width:30px;min-height:27px;border-radius:50%;font-size:18px}
+    .format label {padding:8px}
+    .options {margin:10px 0 14px;font-size:13px}
+    .options label {display:block;cursor:pointer;padding:3px 0}
+    .options input {accent-color:var(--mint);vertical-align:middle}
+    #ce-options {padding-left:20px;border-left:2px solid var(--pink)}
     .actions {margin:0 0 17px}
     b {display:inline-block;background:var(--ink);color:white;padding:3px 6px;border-radius:50%;margin-right:6px}
     .status,.debug {font:12px/1.5 monospace;overflow-wrap:anywhere;color:var(--mint);margin:9px 0}

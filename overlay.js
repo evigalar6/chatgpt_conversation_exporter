@@ -56,13 +56,27 @@
       <label for="ce-format-md">MD</label>
       <input id="ce-format-txt" type="radio" name="ce-format" value="txt">
       <label for="ce-format-txt">TXT</label>
+      <input id="ce-html" type="radio" name="ce-format" value="html">
+      <label for="ce-html">HTML</label>
     </fieldset>
+    <div class="options">
+      <label><input type="checkbox" id="ce-files"> With attachments · ZIP</label>
+      <div id="ce-options" hidden>
+        <label><input type="checkbox" id="ce-users"> Include user attachments</label>
+        <label><input type="checkbox" id="ce-embed" checked> Embed local images</label>
+        <label><input type="checkbox" id="ce-group" checked> Group by type</label>
+        <small>Experimental · Some assets may be missing. Check the manifest.</small>
+      </div>
+      <label id="ce-project-row" hidden><input type="checkbox" id="ce-project"> All project chats · beta</label>
+      <label id="ce-sync-row" hidden><input type="checkbox" id="ce-sync"> Incremental folder backup · beta</label>
+      <label id="ce-stream-row" hidden><input type="checkbox" id="ce-stream"> Stream ZIP to disk</label>
+    </div>
     <div class="row actions">
       <button id="ce-preview" type="button"><b aria-hidden="true">B</b>Preview</button>
       <button class="primary" id="ce-export" type="button"><b aria-hidden="true">A</b>Export</button>
     </div>
     <label>
-      Preview
+      Current chat · Text preview
       <textarea id="ce-preview-output" placeholder="Press Preview to load this chat…" aria-label="Export preview" readonly></textarea>
     </label>
     <div id="ce-status" class="status" aria-live="polite"></div>
@@ -88,6 +102,156 @@
   let navigationPoll = null;
   root.dataset.conversationId = activeConversationId;
 
+  const archive = globalThis.__orbitArchive;
+  const backup = globalThis.__orbitBackup;
+  const field = key => root.querySelector("#ce-" + key);
+  const projectId = () => location.pathname.match(/\/g\/(g-p-[a-f0-9]+)(?:-[^/]+)?\/c\//i)?.[1];
+  function updateOptions() {
+    field("embed").parentElement.hidden = getSelectedFormat() === "txt";
+    field("options").hidden = !field("files").checked;
+    field("project-row").hidden = !projectId();
+    field("sync-row").hidden = !window.showDirectoryPicker;
+    field("stream-row").hidden = !window.showSaveFilePicker || field("sync").checked ||
+      !(field("files").checked || field("project").checked);
+    field("export").lastChild.textContent = field("sync").checked ? "Sync" : "Export";
+  }
+  root.addEventListener("change", updateOptions);
+  updateOptions();
+
+  async function exportArchive(operation) {
+    const {signal, conversationId} = operation;
+    const check = () => {
+      if (!isOperationCurrent(operation)) throw Error("Export cancelled.");
+    };
+    const project = field("project").checked && projectId();
+    const options = {
+      imageAdapter:field("files").checked ? 2 : undefined,
+      format:getSelectedFormat(), files:field("files").checked,
+      users:field("files").checked && field("users").checked,
+      group:field("group").checked, embed:field("embed").checked,
+      names:{assistant:assistantInput.value.trim() || "Assistant", user:userInput.value.trim() || "User"}
+    };
+    const sync = field("sync").checked;
+    const destination = sync ? await window.showDirectoryPicker({mode:"readwrite"}) : null;
+    const handle = !sync && field("stream").checked && !field("stream-row").hidden
+      ? await window.showSaveFilePicker({suggestedName:"Orbit.zip"}) : null;
+    check();
+    const {accessToken, accountId} = await getAuthContext(signal);
+    const headers = {authorization:"Bearer " + accessToken};
+    if (accountId) headers["chatgpt-account-id"] = accountId;
+
+    async function request(path) {
+      for (let attempt = 0; ; attempt++) {
+        check();
+        const response = await fetch(location.origin + path, {headers, signal, redirect:"error"});
+        if (response.ok) return response.json();
+        const retry = response.headers.get("Retry-After");
+        const delay = retry ? (Number.isFinite(+retry) ? +retry * 1000 : Date.parse(retry) - Date.now()) : 1500 * (attempt + 1);
+        if (attempt >= 2 || !(response.status >= 500 || response.status === 429) ||
+            !Number.isFinite(delay) || delay > 30000) {
+          throw Object.assign(Error("Archive API returned HTTP " + response.status), {status:response.status});
+        }
+        setStatus("Service busy. Retrying…");
+        await new Promise(resolve => setTimeout(resolve, Math.max(500, delay)));
+      }
+    }
+
+    const chats = project ? await backup.inventory(project, request) : [{id:conversationId}];
+    if (!chats.length) throw Error("No project chats found.");
+    if (project && !chats.some(chat => chat.id === conversationId)) throw Error("Current chat missing from project inventory.");
+    check();
+    let preloaded;
+    if (destination && !project) {
+      preloaded = await fetchConversationFromApi(conversationId, () => isOperationCurrent(operation), signal);
+      chats[0].updated = preloaded.update_time || null;
+    }
+    check();
+    const folder = destination && await destination.getDirectoryHandle("Orbit-" + (project || conversationId), {create:true});
+    const stream = handle && await handle.createWritable();
+    const zip = !folder && archive.zipWriter(stream);
+    let label = "", title = "Orbit", unavailable = 0;
+
+    async function exportChat(id, put) {
+      check();
+      let chat;
+      try {
+        chat = preloaded || await fetchConversationFromApi(id, () => isOperationCurrent(operation), signal);
+        if ((chat.conversation_id && chat.conversation_id !== id) || (project && chat.gizmo_id && project !== chat.gizmo_id)) {
+          throw Error("Unexpected conversation.");
+        }
+      } catch {
+        check();
+        throw Object.assign(Error("Could not fetch this conversation."), {chatFailure:true});
+      }
+      const turns = options.files ? archive.archiveTurns(chat.messages, parser, options.users)
+        : await parser.extractTurnsAsync({messages:chat.messages}, () => isOperationCurrent(operation));
+      if (!turns.length) throw Object.assign(Error("No supported turns found."), {chatFailure:true});
+      title = chat.title || id;
+      async function getFile(fileId, file, turnRole) {
+        const routes = archive.downloadRoutes(file, turnRole, id, chat.gizmo_id || project);
+        const info = await archive.resolveFile(routes, request, check);
+        const url = new URL(info.download_url, location.origin);
+        if (url.protocol !== "https:" || !(url.origin === location.origin ||
+          /\.(oaiusercontent\.com|blob\.core\.windows\.net)$/.test(url.hostname))) throw Error("Unknown file host.");
+        const response = await fetch(url, {signal, credentials:"same-origin", referrerPolicy:"no-referrer", redirect:"error"});
+        const type = response.headers.get("content-type")?.split(";")[0] || "";
+        if (!response.ok || type === "text/html" || !response.body) throw Object.assign(Error("File unavailable."), {status:response.status});
+        const reader = response.body.getReader();
+        const parts = [];
+        let length = 0;
+        for (;;) {
+          check();
+          const {done,value} = await reader.read();
+          if (done) break;
+          length += value.length;
+          if (length > 128_000_000) {
+            await reader.cancel();
+            throw Error("Asset too large.");
+          }
+          parts.push(value);
+        }
+        const bytes = new Uint8Array(await new Blob(parts).arrayBuffer());
+        if (!bytes.length) throw Error("Empty download.");
+        const png = [137,80,78,71,13,10,26,10].every((value, i) => bytes[i] === value);
+        const jpeg = bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+        const webp = String.fromCharCode(...bytes.slice(0,4)) === "RIFF" &&
+          String.fromCharCode(...bytes.slice(8,12)) === "WEBP";
+        const detected = png ? "image/png" : jpeg ? "image/jpeg" : webp ? "image/webp" : type;
+        if (file.image && !detected.startsWith("image/")) throw Error("Invalid image.");
+        return {type:detected, bytes};
+      }
+      const result = await archive.build({...options, title, turns, parser, put, getFile, check,
+        progress:(n,total) => setStatus(label + " · Attachment " + n + "/" + total)});
+      check();
+      if (!project) updatePreview(result.text);
+      unavailable += result.manifest.unavailable;
+      return result.manifest;
+    }
+
+    try {
+      let message;
+      if (project || folder) {
+        const rows = await backup.run({chats, folder, zip, options, check, exportChat,
+          progress:(n,total) => { label = "Chat " + n + "/" + total; setStatus(label); }});
+        message = backup.summary(rows);
+      } else {
+        const result = await exportChat(conversationId, zip.put);
+        const saved = result.attachments.filter(item => item.path).length;
+        message = (unavailable ? backup.attachmentWarning + " · " : "") + result.messages + " messages · " + saved + (saved === 1 ? " file" : " files");
+      }
+      check();
+      if (zip) {
+        const blob = await zip.finish();
+        check();
+        if (blob) downloadBlob(blob, project || title, "zip");
+      }
+      setStatus(message + (unavailable ? " · " + unavailable + (unavailable === 1 ? " file unavailable" : " files unavailable") + ". See manifest.json." : ""), !!unavailable);
+    } catch (error) {
+      if (stream) await stream.abort().catch(() => {});
+      throw error;
+    }
+  }
+
   function cancelOperation() {
     activeOperationId += 1;
     activeController?.abort();
@@ -111,6 +275,9 @@
 
   function resetOverlayState(message = "Conversation changed. Preview cleared.") {
     cancelOperation();
+    field("project").checked = false;
+    field("users").checked = false;
+    updateOptions();
     assistantInput.value = "";
     userInput.value = "";
     const markdownFormat = root.querySelector('#ce-format-md');
@@ -146,6 +313,13 @@
   }
 
   function updatePreview(text) {
+    // Keep HTML source out of the preview and never execute conversation markup.
+    if (getSelectedFormat() === "html") {
+      const doc = new DOMParser().parseFromString(text, "text/html");
+      text = [...doc.querySelectorAll("article")].map(article =>
+        [...article.children].map(node => node.textContent || node.querySelector("img")?.alt || "").join("\n")
+      ).join("\n\n");
+    }
     const truncated = text.length > previewCharacterLimit;
     previewOutput.value = truncated
       ? `${text.slice(0, previewCharacterLimit)}\n\n[Preview shortened. Export downloads the complete conversation.]`
@@ -809,8 +983,12 @@
   function downloadText(text, filename) {
     const extension = getSelectedFormat();
     const blob = new Blob([text], {
-      type: extension === "md" ? "text/markdown" : "text/plain"
+      type: extension === "html" ? "text/html" : extension === "md" ? "text/markdown" : "text/plain"
     });
+    downloadBlob(blob, filename, extension);
+  }
+
+  function downloadBlob(blob, filename, extension) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -828,7 +1006,11 @@
     if (isCurrent()) {
       setStatus(`Formatting ${turns.length} messages...`);
     }
-    const formattedText = await parser.formatTurnsAsync(
+    const formattedText = getSelectedFormat() === "html"
+      ? (await archive.build({title:conversationJson.title || getConversationTitle(), turns, parser, format:"html",
+          names:{assistant:assistantInput.value.trim() || "Assistant",user:userInput.value.trim() || "User"},
+          check:() => { if (!isCurrent()) throw Error("Cancelled"); }})).text
+      : await parser.formatTurnsAsync(
       turns,
       assistantInput.value.trim() || "Assistant",
       userInput.value.trim() || "User",
@@ -884,6 +1066,10 @@
   async function runExport(download) {
     const operation = startOperation(download ? "Exporting current chat..." : "Loading preview...");
     try {
+      if (download && ["files","sync","project"].some(key => field(key).checked)) {
+        await exportArchive(operation);
+        return;
+      }
       const { formattedText, parsedJson, source, debug } = await buildFromCurrentChat(operation);
       if (!isOperationCurrent(operation)) {
         return;
@@ -907,6 +1093,10 @@
       setStatus(`${download ? "Export started" : "Preview updated"} from ${source}.${previewNote}`);
     } catch (error) {
       if (!isOperationCurrent(operation)) {
+        return;
+      }
+      if (error.name === "AbortError") {
+        setStatus("Export cancelled.");
         return;
       }
       setDebugInfo([`Debug error: ${error.message || "Unknown error"}`]);

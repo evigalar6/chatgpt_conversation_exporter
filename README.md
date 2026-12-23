@@ -1,9 +1,38 @@
 <div align="center">
   <img src="icons/icon128.png" width="96" height="96" alt="Conversation Exporter icon">
   <h1>ChatGPT Conversation Exporter</h1>
-  <p>Export the conversation you are viewing as clean Markdown or plain text.</p>
+  <p>Export the conversation you are viewing as Markdown, plain text or offline HTML.</p>
   <img src="docs/Orbit.png" width="410" alt="Orbit exporter panel with a pixel astronaut, speaker names, MD and TXT options, and preview and export buttons">
 </div>
+
+## Orbit Archives · v1.3.0
+
+[Download the latest release](https://github.com/evigalar6/chatgpt_conversation_exporter/releases/latest) · [Roadmap](ROADMAP.md)
+
+Choose **MD**, **TXT** or **HTML**. Preview shows the current conversation as text. HTML opens offline with local images and displays Markdown syntax as plain text.
+
+- **With attachments** puts the conversation, a manifest and the available assistant files in a ZIP. Enable **Include user attachments** to add your uploads. These settings leave message text intact.
+- **Embed local images** shows images inline in HTML and Markdown. **Group by type** separates images from other files under each speaker. Extract the whole ZIP before opening the conversation.
+- **All project chats** (beta) exports chats one at a time from a project conversation. Open `index.md` to find a chat or inspect its report. Files attached only to the project are outside the export.
+- **Incremental folder backup** (beta) writes snapshots to a dedicated folder. Choose the same folder and settings next time. Orbit verifies timestamps and file hashes before reusing a snapshot. It keeps previous snapshots and updates the indexes. A snapshot with unavailable attachments leaves the last complete snapshot in place so the next sync retries.
+- **Stream ZIP to disk** uses a save picker when available. The limits are 256 MB in memory, 4 GB streamed, 65,534 ZIP entries and 128 MB per attachment. Folder backups avoid the ZIP limits.
+
+### Reading the export report
+
+| Panel or index | Meaning |
+| --- | --- |
+| Saved | Orbit wrote the conversation and all recognized attachments you selected. |
+| Saved with unavailable attachments | Orbit wrote the conversation. At least one selected attachment could not be saved. |
+| Unchanged | Orbit verified and reused an existing folder snapshot. |
+| Failed | Orbit could not export this conversation. |
+
+The project summary counts chats in separate categories. The final unavailable count measures files. For example, one chat with three missing files counts as one saved chat with a warning and three unavailable files.
+
+The root `manifest.json` lists issues by chat. The per-chat manifest lists attachment numbers, message positions, filenames and results. Numbers run across all folders in a chat. For compatibility, the JSON status for a chat saved with unavailable attachments remains `partial`.
+
+A lookup error means Orbit could not obtain a download link. A download error means it received a link but could not save the file. HTTP 404 alone cannot confirm deletion. Deleted or expired attachments may remain unavailable. Check important files before relying on the backup.
+
+ZIP writer uses the local MIT-licensed fflate 0.8.4 Zip and ZipPassThrough exports bundled with esbuild 0.28.2. See vendor/fflate.LICENSE.
 
 ## What it does
 
@@ -12,7 +41,7 @@
 - Preserves common formatting such as paragraphs, lists, links, code blocks, quotes, and tables.
 - Lets you rename the `User` and `Assistant` speakers before exporting.
 - Adds each assistant message's local creation time and, when available, its per-message `model_slug` to the assistant name.
-- Provides a preview before saving an `.md` or `.txt` file.
+- Provides a preview before saving a Markdown, text or HTML file.
 - Runs locally in your browser and sends nothing to a third-party server.
 
 ## Install
@@ -21,7 +50,7 @@ This repository contains an unpacked Chrome extension. There is no build step.
 
 ### Option A: download the ZIP
 
-1. On this GitHub page, select **Code → Download ZIP**.
+1. Open [Releases](https://github.com/evigalar6/chatgpt_conversation_exporter/releases) and download the latest ZIP. The GitHub source ZIP also works.
 2. Extract the downloaded archive to a permanent folder. Chrome needs that folder to remain available.
 3. Open `chrome://extensions` in Chrome.
 4. Turn on **Developer mode** in the top-right corner.
@@ -45,7 +74,7 @@ The same unpacked-extension flow also works in Chromium-based Microsoft Edge at 
 2. Select the extension icon, then **Open exporter**.
 3. In the panel that appears:
    - optionally change the assistant and user names;
-   - choose **MD** or **TXT**;
+   - choose **MD**, **TXT** or **HTML**;
    - select **Preview** to inspect the result;
    - select **Export** to download it.
 4. Close the panel with **Close** or the <kbd>Esc</kbd> key.
@@ -78,7 +107,7 @@ Hi — how can I help?
 
 ## Permissions and privacy
 
-The extension requests only:
+The extension requests two permissions.
 
 - `activeTab` — temporary access to the tab where you explicitly open the extension;
 - `scripting` — permission to open the exporter panel on that tab.
@@ -87,7 +116,7 @@ It does not request permanent access to your browsing history or every website. 
 
 ## How extraction works
 
-The extension tries these sources in order, stopping after a successful extraction:
+Archive and folder exports use the signed-in ChatGPT API. For a standard single-chat export, Orbit tries these sources in order.
 
 1. the paginated conversation responses available to the signed-in ChatGPT page;
 2. conversation data already present in the page state;
@@ -99,7 +128,7 @@ Message extraction and formatting run in small batches so the page can respond b
 
 When you navigate to another conversation in the same ChatGPT tab, the exporter clears names, format, preview, and diagnostics. Results from an older in-progress export are ignored if the conversation changes before it finishes.
 
-For branched chats, the `current_node` chain is followed so only the branch currently selected in ChatGPT is exported. Image-only message parts and internal or visually hidden messages are omitted.
+For branched chats, the `current_node` chain is followed so only the branch currently selected in ChatGPT is exported. Standard text mode skips image-only turns. Archive mode also checks recognized file-only messages.
 
 ## Troubleshooting
 
@@ -128,21 +157,23 @@ npm test
 npm run check
 ```
 
-`npm test` runs parser regression tests. `npm run check` additionally syntax-checks every JavaScript entry point.
+`npm test` runs parser, pagination, archive and backup regression tests. `npm run check` additionally syntax-checks every JavaScript entry point.
 
-Key files:
+The main files are listed below.
 
 - `manifest.json` — Manifest V3 metadata and permissions
 - `popup.html`, `popup.css`, `popup.js` — extension popup
 - `console-ui.js` — shared handheld theme and local canvas pixel art
 - `overlay.js` — in-page exporter and ChatGPT extraction fallbacks
+- `archive.js` — attachment lookup, local links, HTML and ZIP output
+- `backup.js` — project export, reports and incremental snapshots
 - `api.js` — authenticated conversation pagination and page merging
 - `parser.js` — conversation-shape parsing and output formatting
 - `tests/` — dependency-free Node.js regression tests
 
 ## Current limitations
 
-- Only user and assistant text turns are exported; images and other binary attachments are not embedded.
+- Standard text exports omit binary files. Archive mode is experimental.
 - Rich formatting recovered from the visible page is best-effort.
 - The extension relies on ChatGPT's current page behavior, which can change without notice.
 
