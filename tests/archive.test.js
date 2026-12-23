@@ -301,3 +301,37 @@ test("a malformed journal stops sync before metadata changes",async()=>{
   consistent(1);
   assert.equal(folder.get("orbit-sync.json"),"{");
 });
+
+test("assistant-only exports exclude echoed upload IDs in any order",()=>{
+  const echo = message("assistant","shared");
+  echo.content.parts.push("response");
+  const upload = message("user","shared");
+  const tool = message("tool","shared");
+  tool.author.name = "image_gen";
+  for (const input of [[upload,echo,tool],[echo,tool,upload]]) {
+    const turns = archiveTurns(input,parser,false);
+    assert.deepEqual(turns.map(t=>[t.text,t.files.length]),[["response",0]]);
+    assert.ok(archiveTurns(input,parser,true).some(t=>t.role==="user" && t.files.length));
+  }
+});
+
+test("a project total from an earlier page cannot silently disappear",async()=>{
+  const pages = [{items:[{id:"a"}],total:3,next_cursor:"next"},
+    {items:[{id:"b"}],has_more:false}];
+  await assert.rejects(inventory("g-p-a",async()=>pages.shift()),/last project page/);
+});
+
+test("replay verifies every pending update before promoting any edited snapshots",async()=>{
+  const {folder,sync,consistent} = backupFixture();
+  await sync(1);
+  const first = folder.get("chat-a");
+  first.beforeClose = key=>{ if (key==="latest.json") throw Error("stop"); };
+  await assert.rejects(sync(2),/stop/);
+  first.beforeClose = null;
+  const record = JSON.parse(folder.get("orbit-sync.json"));
+  const dir = folder.get("chat-b").get(record.updates[1].snapshot);
+  dir.set("conversation.md","my edits");
+  await sync(2,()=>consistent(1));
+  consistent(2);
+  assert.equal(dir.get("conversation.md"),"my edits");
+});
