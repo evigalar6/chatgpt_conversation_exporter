@@ -89,3 +89,45 @@ with sync_playwright() as pw:
         assert expected in p.inner_text('#ce-status')
     p.set_viewport_size({'width':320,'height':510})
     print('overflow',p.locator('.console').evaluate('e=>e.scrollWidth-e.clientWidth'))
+
+    # Interrupt publication after index.md closes, then discard all in-page state.
+    p.evaluate("""async () => {
+        const root = await navigator.storage.getDirectory();
+        const folder = await root.getDirectoryHandle("recovery", {create:true});
+        const original = folder.getFileHandle.bind(folder);
+        folder.getFileHandle = (name, options) => {
+            if (name === "manifest.json") throw Error("interrupted");
+            return original(name, options);
+        };
+        try {
+            await __orbitBackup.run({
+                folder, chats:[{id:"a",updated:1}], options:{format:"md"}, check(){}, progress(){},
+                async exportChat(id, put) {
+                    await put("conversation.md", "persisted");
+                    return {title:"Orbit", unavailable:0};
+                }
+            });
+            throw Error("Expected interruption");
+        } catch (error) {
+            if (error.message !== "interrupted") throw error;
+        }
+    }""")
+    p.reload()
+    p.add_script_tag(path="backup.js")
+    assert p.evaluate("""async () => {
+        const root = await navigator.storage.getDirectory();
+        const folder = await root.getDirectoryHandle("recovery");
+        const read = async name => (await (await folder.getFileHandle(name)).getFile()).text();
+        const pending = JSON.parse(await read("orbit-sync.json"));
+        if (pending.state !== "ready") return false;
+        const rows = await __orbitBackup.run({
+            folder, chats:[{id:"a",updated:1}], options:{format:"md"}, check(){}, progress(){},
+            exportChat(){ throw Error("Unexpected download"); }
+        });
+        const path = pending.results[0].path;
+        return rows[0].status === "unchanged" && rows[0].path === path &&
+            JSON.parse(await read("manifest.json")).results[0].path === path &&
+            (await read("index.md")).includes(path + "/conversation.md") &&
+            JSON.parse(await read("orbit-sync.json")).state === "idle";
+    }""")
+    print("Recovered after reload without downloading again")
