@@ -139,3 +139,41 @@ test("sediment uploads deduplicate and opaque tools expose only generated images
   const uploads = archiveTurns([user,tool],parser,true)[0].files;
   assert.deepEqual(uploads.map(f=>[f.id,f.name]),[["file_a","a.webp"]]);
 });
+
+test("document lookup uses project context and falls back on route mismatch only",async()=>{
+  const {downloadRoutes,resolveFile} = globalThis.__orbitArchive;
+  const routes = downloadRoutes({id:"file_a"},"user","chat","g-p-demo");
+  assert.deepEqual(routes,["/backend-api/files/download/file_a?download_intent=true&gizmo_id=g-p-demo",
+    "/backend-api/files/file_a/download"]);
+  const calls = [];
+  const request = async route => {
+    calls.push(route);
+    if (calls.length === 1) throw Object.assign(Error("private"),{status:404});
+    return {download_url:"ok"};
+  };
+  assert.equal((await resolveFile(routes,request,()=>{})).download_url,"ok");
+  assert.deepEqual(calls,routes);
+  for(const status of [403,429,404]){
+    await assert.rejects(resolveFile(routes,async()=>{throw Object.assign(Error("private"),{status})},()=>{}),
+      e=>e.lookupAttempts.length===(status===404?2:1) && (e.status===404)===(status===404));
+  }
+});
+
+test("project manifest reports unresolved references without raw errors or temporary URLs",async()=>{
+  const output = {};
+  const turns = archiveTurns([message("assistant","a"),message("user","b")],parser,true);
+  await run({chats:[{id:"sample"}],zip:{put:(k,v)=>{output[k]=v}},options:{format:"md"},
+    check(){},progress(){},exportChat: async (title,put)=>(await build({
+      turns,parser,title,put,format:"md",names:{},check(){},progress(){},
+      getFile:async id=>{
+        if(id==="a") return {type:"image/png",bytes:new Uint8Array([1])};
+        throw Object.assign(Error("private-url"),{status:404});
+      }
+    })).manifest});
+  const issues = JSON.parse(output["manifest.json"]).results[0].issues;
+  assert.equal(issues.length,1);
+  assert.equal(issues[0].number,2);
+  assert.equal(issues[0].reason,"http_404");
+  assert.match(output["index.md"],/1 unavailable/);
+  assert.doesNotMatch(JSON.stringify(output),/private-url/);
+});
