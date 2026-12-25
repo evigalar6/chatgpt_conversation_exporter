@@ -1,0 +1,61 @@
+Orbit Personal Use License 1.0
+ChatGPT Conversation Exporter (Orbit)
+
+Copyright (c) 2026 evigalar6 and respective contributors.
+All rights reserved except as granted below.
+
+Official repository
+https://github.com/evigalar6/chatgpt_conversation_exporter
+
+1. Scope
+
+This license covers the original software, documentation and artwork
+distributed with this license, to the extent that the respective rights
+holders can license them. Third-party components retain their own terms,
+including fflate under the MIT license in vendor/fflate.LICENSE.
+
+This license makes no claim to your conversations, attachments or exported
+archives. Rights in their contents remain with their respective holders.
+
+2. Free personal use
+
+Each rights holder grants you a worldwide, non-exclusive, royalty-free,
+non-transferable license to download, install, run, study, back up and
+modify the covered materials for your own personal, non-commercial use.
+You may share links to the official repository. Keep this license and
+existing attribution and copyright notices in copies and modifications.
+
+3. Forks and contributions
+
+You may fork the repository, test changes and share patches or pull
+requests with the official project. Identify changes as your own and
+do not present a fork as an official release. This license does not
+limit rights granted independently under GitHub's Terms of Service.
+
+Unless separately agreed in writing, contributions intentionally submitted
+for inclusion are offered under this license. Contributors retain their
+rights and permit the project maintainers to reproduce, modify, integrate
+and distribute those contributions as part of the official project under
+this license. Submit only material you have permission to contribute.
+
+4. Restrictions
+
+Except as permitted above or by applicable law, you need prior written
+permission from the relevant rights holders to redistribute, sublicense
+or commercially use the covered materials, in whole or in part, whether
+original or modified. This includes selling copies, charging for access,
+bundling Orbit with a paid product, offering it as a paid service and
+publishing a repackaged extension in a browser store.
+
+You may not claim authorship of someone else's work or imply official
+endorsement of an unofficial copy. No trademark rights are granted.
+To request permission, contact the maintainer through the official
+repository. Silence does not constitute permission.
+
+5. Warranty and liability
+
+The covered materials are provided "as is", without warranty of any kind.
+To the extent permitted by applicable law, the rights holders are not
+liable for damages arising from use of the materials, including lost data.
+Nothing here limits rights or remedies that applicable law protects
+regardless of these terms.

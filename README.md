@@ -2,6 +2,8 @@
   <img src="icons/icon128.png" width="96" height="96" alt="Conversation Exporter icon">
   <h1>ChatGPT Conversation Exporter</h1>
   <p>Export the conversation you are viewing as Markdown, plain text or offline HTML.</p>
+  <p><strong>Free for personal, non-commercial use.</strong> No subscription, license key or paid features.</p>
+  <p><a href="https://github.com/evigalar6/chatgpt_conversation_exporter">Official repository</a> · <a href="LICENSE">License</a></p>
   <img src="docs/Orbit.png?v=85461872" width="410" alt="Orbit exporter panel with a pixel astronaut, speaker names, MD, TXT and HTML formats, attachment options and incremental backup">
 </div>
 
@@ -155,6 +157,14 @@ Hello!
 Assistant (Monday, 28 September, 14:05, gpt-5):
 Hi — how can I help?
 ```
+
+## License and official downloads
+
+Orbit is free for personal, non-commercial use. Get it directly from [evigalar6/chatgpt_conversation_exporter](https://github.com/evigalar6/chatgpt_conversation_exporter), the only official source. If someone asks you to pay to download or unlock Orbit, that offer is unofficial.
+
+The [Orbit Personal Use License 1.0](LICENSE) makes the source available for study, personal modifications and contributions. Forks and pull requests are welcome. Please share the official link. Outside the permissions in the license, redistribution, resale and commercial use of original or modified versions require prior written permission. Do not present a fork as an official build or claim someone else's work as your own.
+
+The license does not claim rights over your chats or exports. Third-party components keep their own licenses, including [fflate (MIT)](vendor/fflate.LICENSE).
 
 ## Permissions and privacy
 
